@@ -35,9 +35,13 @@ struct TreeCursor
 	operator bool() const { return !source.empty(); }
 	bool operator!() const { return source.empty(); }
 
+	TSNode CurrentTSNode() const { return ts_tree_cursor_current_node(&cursor); }
 	TreeNode CurrentNode() const { return TreeNode(ts_tree_cursor_current_node(&cursor), source); }
+	std::string_view CurrentFieldName() const;
+	uint32_t CurrentDescendentIndex() const;
 
 	bool GoToFirstChild();
+	bool GoToFirstChildForByte(size_t byte);
 	bool GoToNextSibling() { return ts_tree_cursor_goto_next_sibling(&cursor); }
 	bool GoToPrevSibling() { return ts_tree_cursor_goto_previous_sibling(&cursor); }
 	bool GoToParent();
@@ -45,7 +49,9 @@ struct TreeCursor
 	void Reset();
 	bool GoToFirstNamedChild();
 	bool GoToNextNamedSibling();
-	bool GoToChildAtByte(uint32_t byte);
+	bool GoToFirstChildWithField(std::string_view fieldName);
+	bool GoToNextSiblingWithField(std::string_view fieldName);
+	bool GoToChildAtByte(size_t byte);
 
 	void SetHomeDepth() { homeDepth = 0; }
 	bool GoToHomeDepth();

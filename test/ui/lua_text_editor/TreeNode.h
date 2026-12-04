@@ -30,14 +30,26 @@ struct TreeNode
 	operator bool() const { return !ts_node_is_null(node); }
 	bool operator!() const { return ts_node_is_null(node); }
 
+	bool operator==(const TreeNode& rhs) const { return ts_node_eq(node, rhs); }
+
 	bool HasErrors() const { return ts_node_has_error(node); }
 	bool IsMissing() const { return ts_node_is_missing(node); }
 	bool IsNamed() const { return ts_node_is_named(node); }
 
 	TreeNode GetChild(size_t index) const { return { ts_node_child(node, index), source }; }
 	TreeNode GetNamedChild(size_t index) const { return { ts_node_named_child(node, index), source }; }
+	TreeNode GetChildField(std::string_view fieldName) const
+	{
+		return { ts_node_child_by_field_name(node, fieldName.data(), fieldName.size()), source };
+	}
+	TreeNode GetChildField(TSFieldId fieldId) const
+	{
+		return { ts_node_child_by_field_id(node, fieldId), source };
+	}
 	
 	TreeNode FindChild(std::string_view name) const;
+
+	std::uintptr_t GetID() const { return reinterpret_cast<std::uintptr_t>(node.id); }
 
 	std::vector<TreeNode> GatherChildren() const;
 	std::vector<TreeNode> GatherChildren(std::string_view name) const;
@@ -56,8 +68,6 @@ struct TreeNode
 	TSPoint GetStartPoint() const { return ts_node_start_point(node); }
 	TSPoint GetEndPoint() const { return ts_node_end_point(node); }
 	SourceLocation GetSourceLocation() const { return { GetStartPos(), GetEndPos() }; }
-
-	bool operator==(const TreeNode& other) const;
 
 	TSNode node;
 	std::string_view source;

@@ -306,6 +306,7 @@
     <ClCompile Include="test\catch\systems\SpriteAnimationSystemTests.cpp" />
     <ClCompile Include="test\catch\systems\UserSystemSchedulerTests.cpp" />
     <ClCompile Include="test\catch\ui\LuaSourceParsingTests.cpp" />
+    <ClCompile Include="test\catch\ui\LuaSymbolParsingTests.cpp" />
     <ClCompile Include="test\demo\audio_lounge\AudioLounge.cpp" />
     <ClCompile Include="test\demo\collider_maker\ColliderDrawSystem.cpp" />
     <ClCompile Include="test\demo\collider_maker\ColliderMaker.cpp" />
@@ -373,6 +374,9 @@
     <ClCompile Include="test\ui\InspectorEventPanel.cpp" />
     <ClCompile Include="test\ui\InspectorSystemPanel.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments2.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParser.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParseSignaturesTable.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParseTableInfo.cpp" />
@@ -415,6 +419,7 @@
     <ClCompile Include="test\Premades.cpp" />
     <ClCompile Include="test\ui\SaveSceneUtility.cpp" />
     <ClCompile Include="test\ui\tilemap_editor\TileGridRenderer.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\TreeFieldIDReference.cpp" />
     <ClCompile Include="user\UserComponentBridge.cpp" />
     <ClCompile Include="user\UserSystemScheduler.cpp" />
   </ItemGroup>
@@ -1015,7 +1020,10 @@
     <ClInclude Include="test\ui\InspectorCommon.h" />
     <ClInclude Include="test\ui\InspectorComponentPanel.h" />
     <ClInclude Include="test\ui\lua_text_editor\CursorDive.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExipiriments2.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParser.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParseSignaturesTable.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParseTableInfo.h" />
@@ -1032,6 +1040,7 @@
     <ClInclude Include="test\ui\lua_text_editor\LuaTextEditorCommon.h" />
     <ClInclude Include="test\ui\lua_text_editor\TextDecorationUtility.h" />
     <ClInclude Include="test\ui\lua_text_editor\TreeCursor.h" />
+    <ClInclude Include="test\ui\lua_text_editor\TreeFieldIDReference.h" />
     <ClInclude Include="test\ui\lua_text_editor\TreeNode.h" />
     <ClInclude Include="test\ui\lua_text_editor\TSEditorBridge.h" />
     <ClInclude Include="test\ui\lua_text_editor\UtilityCommon.h" />
@@ -1704,6 +1713,7 @@
     <None Include="test\catch\test_scripts\source_parser_test.lua" />
     <None Include="test\catch\test_scripts\source_parser_test_bad_indexing.lua" />
     <None Include="test\catch\test_scripts\symbol_parser_test.lua" />
+    <None Include="test\catch\test_scripts\symbol_parsing_test.lua" />
     <None Include="test\catch\test_scripts\sys_table.lua" />
     <None Include="test\catch\test_scripts\sys_table_2.lua" />
     <None Include="test\catch\test_scripts\sys_table_with_phase.lua" />

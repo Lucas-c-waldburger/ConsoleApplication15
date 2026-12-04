@@ -43,6 +43,9 @@ using SymbolID = uint32_t;
 using ValueID = uint32_t;
 using FunctionID = uint32_t;
 using SuperTypeID = uint32_t;
+using IdentifierID = uint32_t;
+using DeclarationID = uint32_t;
+using RhsCursorID = uint32_t;
 
 enum class IdType
 {
@@ -90,10 +93,11 @@ enum class SymbolSuperType
 	Parameter
 };
 
-enum class SymbolBindingType
+enum class SymbolBinding
 {
 	Declaration,
-	Assignment
+	Assignment,
+	Invocation
 };
 
 struct TableObjectData
@@ -101,22 +105,55 @@ struct TableObjectData
 	std::vector<SymbolID> symbolIds;
 };
 
-struct Symbol
-{
-	std::string_view name;
-	SourceLocation location;
-	SourceLocation visibility;
-	uint32_t type = kUnresolvedLuaTypeId;
-	SymbolSuperType super = SymbolSuperType::Value;
-	SymbolBindingType binding = SymbolBindingType::Declaration;
-	ScopeClass scopeClass = ScopeClass::Local;
-	ScopeID scopeId = Null<ScopeID>();
-};
-
 enum class ParseContextType
 {
 	VariableDeclaration,
 	AssignmentStatement
+};
+
+enum class SymbolIdentifierType
+{
+	Simple,
+	Compound
+};
+
+using SimpleSymbolIdentifiers = std::vector<std::string_view>;
+
+struct CompoundSymbolIdentifiers
+{
+	std::vector<std::vector<std::string_view>> idents;
+	std::vector<std::vector<IndexExpressionType>> indexExprTypes;
+
+	size_t Size() const;
+	void AddEntry();
+	void PopEntry();
+};
+
+struct SymbolIdentifiers
+{
+	SimpleSymbolIdentifiers simple;
+	CompoundSymbolIdentifiers compound;
+
+	std::optional<std::pair<IdentifierID, SymbolIdentifierType>>
+	AddIdentifier(TreeCursor& cursor, std::vector<SourceDocumentError>& errors);
+	void PopIdentifier(SymbolIdentifierType identType);
+
+	bool Equals(SymbolID idA, SymbolIdentifierType typeA, 
+				SymbolID idB, SymbolIdentifierType typeB) const;
+};
+
+struct Symbol
+{
+	std::string_view name;
+	IdentifierID identifierId;
+	SymbolIdentifierType identifierType;
+	SourceLocation location;
+	SourceLocation visibility;
+	uint32_t type = kUnresolvedLuaTypeId;
+	SymbolSuperType super = SymbolSuperType::Value;
+	SymbolBinding binding = SymbolBinding::Declaration;
+	ScopeClass scopeClass = ScopeClass::Local;
+	ScopeID scopeId = Null<ScopeID>();
 };
 
 // will we have to reverse-search in same scope if sym type was reassigned,
@@ -154,6 +191,8 @@ struct ScopeTree
 using SymbolSOA = StableSOA<
 	Symbol,
 	&Symbol::name,
+	&Symbol::identifierId,
+	&Symbol::identifierType,
 	&Symbol::location,
 	&Symbol::visibility,
 	&Symbol::type,
@@ -200,12 +239,29 @@ struct SymbolResolutionList
 	std::vector<size_t> index;
 };
 
+struct TypeHints
+{
+	std::vector<std::string_view> typeText;
+	std::vector<SourceLocation> typeSpans;
+	std::vector<SymbolID> symbolIds;
+
+	size_t AddEntry();
+	size_t Size() const;
+};
+
+using UnresolvedCursors = std::vector<TreeCursor>;
+using UnresolvedFunctionCalls = std::vector<SymbolID>;
+
 struct LuaSourceDocParseContext
 {
 	ScopeTree& scopeTree;
 	SymbolSOA& symbols;
 	VariableDeclarations declarations;
 	AssignmentStatements assignments;
+	SymbolIdentifiers identifiers;
+	UnresolvedCursors rhsCursors;
+	TypeHints typeHints;
+	UnresolvedFunctionCalls functionCalls;
 	std::vector<SourceDocumentError> errors;
 
 	void AddError(const TreeNode& node, std::string_view msg);
@@ -240,6 +296,8 @@ inline size_t GetSymbolVisibilityEnd(SourceLocation symLoc,
 
 	return tree.locations[scopeId].end;
 }
+
+void RemoveTypeHints(std::string& source, const TypeHints& hints);
 
 } // ui
 

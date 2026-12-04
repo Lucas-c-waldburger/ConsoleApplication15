@@ -74,6 +74,7 @@ struct NodeName
 	static constexpr std::string_view kFunctionDefinition = "function_definition";
 	static constexpr std::string_view kDotIndexExpression = "dot_index_expression";
 	static constexpr std::string_view kMethodIndexExpression = "method_index_expression";
+	static constexpr std::string_view kBracketIndexExpression = "bracket_index_expression";
 	static constexpr std::string_view kIdentifier = "identifier";
 	static constexpr std::string_view kArguments = "arguments";
 	static constexpr std::string_view kParameters = "parameters";
@@ -91,6 +92,10 @@ struct NodeName
 	static constexpr std::string_view kRepeatStatement = "repeat_statement";
 	static constexpr std::string_view kDoStatement = "do_statement";
 	static constexpr std::string_view kIfStatement = "if_statement";
+	static constexpr std::string_view kParenthesizedExpression = "parenthesized_expression";
+	static constexpr std::string_view kTrue = "true";
+	static constexpr std::string_view kFalse = "false";
+	static constexpr std::string_view kNil = "nil";
 };
 
 static constexpr std::string_view kLocalName = "local";
@@ -99,6 +104,7 @@ static constexpr std::string_view kFunctionName = "global";
 static constexpr std::string_view kSetMetatableName = "setmetatable";
 static constexpr std::string_view kSignaturesName = "__signatures";
 
+bool IsIndexExpressionNodeType(const std::string_view type);
 bool IsIndexExpressionNode(const TreeNode& node);
 bool IsMetatableNode(const TreeNode& node);
 bool IsSignaturesNode(const TreeNode& node);
@@ -106,8 +112,10 @@ bool IsListNode(const TreeNode& node);
 
 enum class IndexExpressionType
 {
+	None,
 	Dot,
-	Method
+	Method,
+	Bracket
 };
 
 struct IndexExpressionInfo
@@ -115,7 +123,7 @@ struct IndexExpressionInfo
 	SourceLocation location;
 	std::string_view lhsText;
 	std::string_view rhsText;
-	IndexExpressionType type = IndexExpressionType::Dot;
+	IndexExpressionType type = IndexExpressionType::None;
 };
 
 std::optional<IndexExpressionInfo>

@@ -6,10 +6,15 @@
 
 namespace ui {
 
+bool IsIndexExpressionNodeType(const std::string_view type)
+{
+	return type == NodeName::kDotIndexExpression ||
+		   type == NodeName::kMethodIndexExpression ||
+		   type == NodeName::kBracketIndexExpression;
+}
 bool IsIndexExpressionNode(const TreeNode& node)
 {
-	return node.GetType() == NodeName::kDotIndexExpression ||
-		   node.GetType() == NodeName::kMethodIndexExpression;
+	return IsIndexExpressionNodeType(node.GetType());
 }
 bool IsMetatableNode(const TreeNode& node)
 {

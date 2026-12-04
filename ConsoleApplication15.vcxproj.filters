@@ -696,6 +696,21 @@
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments2.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\TreeFieldIDReference.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\catch\ui\LuaSymbolParsingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="deps\include\sol\compatibility\compat-5.3.c.h">
@@ -3572,6 +3587,18 @@
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExipiriments2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\TreeFieldIDReference.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Image Include="resources\sprites\knight\walk_anim\knight_walk_0.png">
@@ -4480,6 +4507,7 @@
     <None Include="test\catch\test_scripts\source_parser_test.lua" />
     <None Include="test\catch\test_scripts\source_parser_test_bad_indexing.lua" />
     <None Include="test\catch\test_scripts\symbol_parser_test.lua" />
+    <None Include="test\catch\test_scripts\symbol_parsing_test.lua" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="ConsoleApplication15.rc">

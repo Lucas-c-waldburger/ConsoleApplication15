@@ -33,6 +33,12 @@ template <typename> struct is_sol_overload;
 template <typename...Fs>
 struct is_sol_overload<sol::overload_set<Fs...>> : std::true_type {};
 
+template <typename T>
+struct is_sol_constructors : std::false_type {};
+
+template <typename...Args>
+struct is_sol_constructors<sol::constructors<Args...>> : std::true_type {};
+
 template <typename T, typename Fn, typename = void>
 struct is_lambda_based_method : std::false_type {};
 
@@ -94,6 +100,9 @@ detail::is_sol_property<std::remove_cvref_t<V>>::value;
 template <typename V> concept SomeSolOverload =
 detail::is_sol_overload<std::remove_cvref_t<V>>::value;
 
+template <typename V> concept SomeSolConstructors =
+detail::is_sol_constructors<std::remove_cvref_t<V>>::value;
+
 template <typename V> concept ConvertibleToStringView = 
 std::convertible_to<std::remove_cvref_t<V>, std::string_view>;
 
@@ -139,6 +148,90 @@ inline constexpr LuaUsertypeMemberKind GetLuaUsertypeMemberKind()
 		return LuaUsertypeMemberKind::Field;
 	}
 }
+
+template <typename> struct extracted_ctor_args;
+
+template <typename C, typename...Args>
+struct extracted_ctor_args<C(Args...)> { using type = std::tuple<Args...>; };
+
+template <typename T> using extracted_ctor_args_t = extracted_ctor_args<T>::type;
+
+template <size_t I, typename Ctor>
+inline void fill_one_ctor_arg(std::vector<uint32_t>& ids)
+{
+	using ArgType = std::remove_cvref_t<
+		std::tuple_element_t<I, extracted_ctor_args_t<Ctor>>
+	>;
+
+	if constexpr (IsNativeLuaType<ArgType>())
+	{
+		ids.emplace_back(GetNativeLuaTypeId<ArgType>());
+	}
+	else
+	{
+		ids.emplace_back(TypeInfo<ArgType>::hash32);
+	}
+}
+
+template <size_t...Is, typename Ctor>
+inline void fill_ctor_args(std::index_sequence<Is...>, std::vector<uint32_t>& ids)
+{
+	((fill_one_ctor_arg<Is, Ctor>(ids)), ...);
+}
+
+//template <size_t I, typename V>
+//inline void fill_one_field_arg(std::vector<uint32_t>& ids)
+//{
+//	using ArgType = std::remove_cvref_t<
+//		typename func_traits<V>::template arg_at<I>
+//	>;
+//
+//	if constexpr (IsNativeLuaType<ArgType>())
+//	{
+//		ids.emplace_back(GetNativeLuaTypeId<ArgType>());
+//	}
+//	else
+//	{
+//		ids.emplace_back(TypeInfo<ArgType>::hash32);
+//	}
+//}
+//
+//template <size_t...Is, typename V>
+//inline void fill_field_args(std::index_sequence<Is...>, std::vector<uint32_t>& ids)
+//{
+//	((fill_one_field_arg<Is, V>(ids)), ...);
+//}
+
+template <typename, typename>
+struct add_lua_usertype_constructors;
+
+template <typename Class, typename...Ctors>
+struct add_lua_usertype_constructors<Class, sol::constructors<Ctors...>>
+{
+	static void call(std::vector<std::string>& fieldNames,
+					 std::vector<LuaUsertypeMemberKind>& memberKinds,
+					 std::vector<std::vector<uint32_t>>& argTypeIds,
+					 std::vector<uint32_t>& resultTypeIds)
+	{
+		static constexpr auto impl = []<typename Ctor>(std::vector<std::string>& fieldNames,
+													   std::vector<LuaUsertypeMemberKind>& memberKinds,
+													   std::vector<std::vector<uint32_t>>& argTypeIds,
+													   std::vector<uint32_t>& resultTypeIds)
+		{
+			fieldNames.emplace_back("new");
+			memberKinds.emplace_back(LuaUsertypeMemberKind::Field);
+			resultTypeIds.emplace_back(TypeInfo<Class>::hash32);
+			
+			argTypeIds.emplace_back();
+			static constexpr size_t argCount = std::tuple_size_v<extracted_ctor_args_t<Ctor>>;
+			fill_ctor_args(std::make_index_sequence<argCount>{}, argTypeIds.back());
+		};
+
+		((impl.template operator()<Ctors>(
+			fieldnames, memberKinds, argTypeIds, resultTypeIds)
+		), ...);
+	}
+};
 
 template <typename V>
 inline void FillLuaUsertypeFieldArgumentTypeIds(std::vector<uint32_t>& argTypeIds)
@@ -210,37 +303,6 @@ inline constexpr uint32_t GetLuaUsertypeFieldResultType()
 	}
 }
 
-//template <typename V>
-//inline constexpr uint32_t TryGetLuaUsertypeFieldReturnType()
-//{
-//	using ValueType = std::remove_cvref_t<V>;
-//
-//	if constexpr (std::is_member_object_pointer_v<ValueType>)
-//	{
-//		using MemberType = std::remove_cvref_t<
-//			typename member_ptr_traits<ValueType>::value_type>;
-//
-//		return TypeInfo<MemberType>::hash32;
-//	}
-//	else if constexpr (HasFuncTraits<V>)
-//	{
-//		using RetType = typename func_traits<std::remove_cvref_t<V>>::return_type;
-//
-//		if constexpr (IsNativeLuaType<RetType>())
-//		{
-//			return GetNativeLuaTypeId<RetType>();
-//		}
-//		else
-//		{
-//			return TypeInfo<RetType>::hash32;
-//		}
-//	}
-//	else
-//	{
-//		return kInvalidLuaTypeId;
-//	}
-//}
-
 namespace detail {
 
 template <typename T, typename...Args> struct parse_lua_usertype_members;
@@ -285,6 +347,12 @@ struct parse_lua_usertype_members<T, K, V, Rest...>
 			FillLuaUsertypeFieldArgumentTypeIds<V>(argTypeIds.back());
 			resultTypeIds.emplace_back(GetLuaUsertypeFieldResultType<V>());
 		}
+		else if constexpr (SomeSolConstructors<K>)
+		{
+			add_lua_usertype_constructors<T, K>::call(fieldNames, memberKinds,
+				argTypeIds, resultTypeIds);
+		}
+
 		if constexpr (ConvertibleToStringView<V>)
 		{
 			parse_lua_usertype_members<T, V, Rest...>::call(

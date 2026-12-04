@@ -373,6 +373,8 @@ std::optional<ParsedVariableInfo> ParseVariableDeclaration(TreeCursor& cursor)
 
 		cursor.GoToNextNamedSibling();
 	}
+
+	return info;
 }
 
 } // ui

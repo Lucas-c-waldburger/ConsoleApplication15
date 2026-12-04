@@ -3,6 +3,7 @@
 #include <cassert>
 #include <ranges>
 #include <optional>
+#include <boost/pfr.hpp>
 #include "SOAConcepts.h"
 
 template <typename Class, auto...MemberPtrs> requires SOACompatible<Class, MemberPtrs...>
@@ -80,6 +81,21 @@ public:
         return newIdx;
     }
 
+    template <typename...Args> requires (sizeof...(Args) == MemberCount &&
+                                         std::constructible_from<Class, Args...>)
+    size_t EmplaceBack(Args&&...args)
+    {
+        const size_t newIdx = Size();
+
+        [&]<std::size_t...Is>(std::index_sequence<Is...>)
+        {
+            ((std::get<Is>(memberValues_)
+                .emplace_back(std::forward<Args>(args))), ...);
+        }(std::make_index_sequence<MemberCount>{});
+
+        return newIdx;
+    }
+
     void Clear()
     {
         [&]<std::size_t...Is>(std::index_sequence<Is...>)
@@ -98,6 +114,14 @@ public:
         return[&]<std::size_t...Is>(std::index_sequence<Is...>)
         {
             return Class{ std::get<Is>(memberValues_)[index]... };
+        }(std::make_index_sequence<MemberCount>{});
+    }
+
+    template <typename Slice>
+    Slice MakeSlice(size_t index) const
+    {
+        return [&]<std::size_t...Is>(std::index_sequence<Is...>) {
+            return Slice{ std::get<Is>(memberValues_)[index]... };
         }(std::make_index_sequence<MemberCount>{});
     }
 

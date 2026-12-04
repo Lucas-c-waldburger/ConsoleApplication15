@@ -39,6 +39,13 @@ inline constexpr bool IsNativeLuaType(std::string_view name) noexcept
 		   name == "table" || name == "function";
 }
 
+inline constexpr bool IsNativeLuaType(uint32_t typeId) noexcept
+{
+	return typeId == kNativeBooleanLuaTypeId || typeId == kNativeNumberLuaTypeId ||
+		   typeId == kNativeStringLuaTypeId || typeId == kNativeTableLuaTypeId ||
+		   typeId == kNativeFunctionLuaTypeId;
+}
+
 template <typename T>
 inline constexpr bool IsNativeLuaType() noexcept
 {
