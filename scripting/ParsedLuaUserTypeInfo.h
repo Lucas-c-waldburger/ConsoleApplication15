@@ -174,7 +174,7 @@ inline void fill_one_ctor_arg(std::vector<uint32_t>& ids)
 	}
 }
 
-template <size_t...Is, typename Ctor>
+template <typename Ctor, size_t...Is>
 inline void fill_ctor_args(std::index_sequence<Is...>, std::vector<uint32_t>& ids)
 {
 	((fill_one_ctor_arg<Is, Ctor>(ids)), ...);
@@ -223,11 +223,11 @@ struct add_lua_usertype_constructors<Class, sol::constructors<Ctors...>>
 			
 			argTypeIds.emplace_back();
 			static constexpr size_t argCount = std::tuple_size_v<extracted_ctor_args_t<Ctor>>;
-			fill_ctor_args(std::make_index_sequence<argCount>{}, argTypeIds.back());
+            fill_ctor_args<Ctor>(std::make_index_sequence<argCount>{}, argTypeIds.back());
 		};
 
 		((impl.template operator()<Ctors>(
-			fieldnames, memberKinds, argTypeIds, resultTypeIds)
+         fieldNames, memberKinds, argTypeIds, resultTypeIds)
 		), ...);
 	}
 };

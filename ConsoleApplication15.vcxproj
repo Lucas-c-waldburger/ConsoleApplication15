@@ -373,10 +373,7 @@
     <ClCompile Include="test\ui\InspectorEntityPanel.cpp" />
     <ClCompile Include="test\ui\InspectorEventPanel.cpp" />
     <ClCompile Include="test\ui\InspectorSystemPanel.cpp" />
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.cpp" />
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments2.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.cpp" />
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParser.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParseSignaturesTable.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParseTableInfo.cpp" />
@@ -1021,9 +1018,6 @@
     <ClInclude Include="test\ui\InspectorComponentPanel.h" />
     <ClInclude Include="test\ui\lua_text_editor\CursorDive.h" />
     <ClInclude Include="test\ui\lua_text_editor\IDKey.h" />
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExipiriments2.h" />
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.h" />
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParser.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParseSignaturesTable.h" />
@@ -1712,6 +1706,7 @@
     <None Include="test\catch\test_scripts\empty.lua" />
     <None Include="test\catch\test_scripts\entity_test.lua" />
     <None Include="test\catch\test_scripts\fn_table.lua" />
+    <None Include="test\catch\test_scripts\semantic_document_test.lua" />
     <None Include="test\catch\test_scripts\source_parser_test.lua" />
     <None Include="test\catch\test_scripts\source_parser_test_bad_indexing.lua" />
     <None Include="test\catch\test_scripts\symbol_parser_test.lua" />

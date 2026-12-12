@@ -1,265 +1,246 @@
 #include "../CatchUtils.h"
-#include "../../FeatureFlags.h"
+#include "../../../FeatureFlags.h"
 
 #if IMGUI_ENABLED
-#include "../../ui/lua_text_editor/LuaSourceDocumentExpiriments4.h"
+#include "../../ui/lua_text_editor/LuaSourceDocumentExpiriments3.h"
 #include "../../ui/lua_text_editor/LuaSourceParser.h"
 #include "../../../file/FilePathUtility.h"
+#include "../../../core/TypeInfo.h"
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 namespace test {
-
 namespace {
 
-const ui::Value& GetSymbolDeclarationValue(ui::ParseContext& ctx, ui::SymbolID symId)
+struct TestPoint {};
+struct TestEntity
 {
-	REQUIRE(symId < ctx.symbols.size());
-	const auto& sym = ctx.symbols[symId];
-	REQUIRE(sym.referenceSlot < ctx.referenceSlots.size());
-	const auto& refSlot = ctx.referenceSlots[sym.referenceSlot];
-	REQUIRE(!refSlot.empty());
-	REQUIRE(refSlot[0] < ctx.references.size());
-	const auto& ref = ctx.references[refSlot[0]];
-	REQUIRE(ref.value < ctx.values.size());
-
-	return ctx.values[ref.value];
-}
+    TestPoint getPosition() const { return {}; }
+    float health = 0.0f;
+    void reset() {}
+};
 
 std::string LoadTestScript(std::string_view scriptFilename)
 {
-	namespace fs = std::filesystem;
+    namespace fs = std::filesystem;
+    const auto path = FilePathUtility::GetRootPath() /
+        fs::path("test/catch/test_scripts") / fs::path(scriptFilename);
 
-	auto path = FilePathUtility::GetRootPath() /
-		fs::path("test/catch/test_scripts") / fs::path(scriptFilename);
+    REQUIRE(fs::exists(path));
+    REQUIRE(fs::is_regular_file(path));
 
-	REQUIRE(fs::exists(path));
-	REQUIRE(fs::is_regular_file(path));
+    std::ifstream file(path, std::ios::in | std::ios::binary | std::ios::ate);
+    REQUIRE(file.is_open());
 
-	std::ifstream file(path, std::ios::in | std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    REQUIRE(size >= 0);
+    file.seekg(0, std::ios::beg);
 
-	REQUIRE(file.is_open());
-
-	std::streamsize size = file.tellg();
-	file.seekg(0, std::ios::beg);
-
-	std::string content;
-	content.resize(size);
-
-	if (!file.read(content.data(), size))
-	{
-		REQUIRE(false);
-	}
-
-	return content;
+    std::string content(static_cast<size_t>(size), '\0');
+    REQUIRE(file.read(content.data(), size));
+    return content;
 }
 
-} // unnamed
-
-TEST_CASE("BuildScopesAndGatherDeclarations", "[ui][xx]")
+void RegisterTestTypes(ParsedLuaUserTypeInfo& types)
 {
-	auto source = LoadTestScript("symbol_parsing_test.lua");
-	REQUIRE_FALSE(source.empty());
-
-	auto parser = ui::CreateUniqueTSParserPtr();
-	REQUIRE(parser);
-	const auto* language = tree_sitter_lua();
-	REQUIRE(ts_parser_set_language(parser.get(), language));
-
-	auto tree = ui::CreateUniqueTSTreePtr(
-		parser.get(),
-		nullptr,
-		source);
-	REQUIRE(tree);
-
-	auto cursor = ui::TreeCursor(ts_tree_root_node(tree.get()), source);
-	REQUIRE(cursor);
-
-	auto ctx = ui::ParseContext::Create(language);
-
-	ui::BuildScopesAndGatherDeclarations(cursor, ctx);
-
-	SECTION("Scopes")
-	{
-		const auto& scopes = ctx.scopes;
-		REQUIRE(scopes.nodes.size() == 6);
-		REQUIRE(scopes.locations.size() == 6);
-
-		const auto envScopeLoc = scopes.locations[{0}];
-
-		const auto& envScopeNode = scopes.nodes[{0}];
-		REQUIRE(envScopeNode.parent == ui::ScopeID{});
-		REQUIRE(envScopeNode.children.size() == 2);
-
-		// function 1
-		const auto fnScope1Id = envScopeNode.children[0];
-		REQUIRE(fnScope1Id < scopes.Size());
-		const auto& fnScope1Node = scopes.nodes[fnScope1Id];
-		CHECK(fnScope1Node.parent == ui::kEnvScopeId);
-		REQUIRE(fnScope1Node.children.size() == 2);
-		
-		const auto fnScope1Loc = scopes.locations[fnScope1Id];
-		CHECK(fnScope1Loc.start > envScopeLoc.start);
-		CHECK(fnScope1Loc.end < envScopeLoc.end);
-
-		const auto ifScopeId = fnScope1Node.children[0];
-		REQUIRE(ifScopeId < scopes.Size());
-		const auto& ifScopeNode = scopes.nodes[ifScopeId];
-		CHECK(ifScopeNode.parent == fnScope1Id);
-		CHECK(ifScopeNode.children.size() == 0);
-
-		const auto ifScopeLoc = scopes.locations[ifScopeId];
-		CHECK(ifScopeLoc.start > fnScope1Loc.start);
-		CHECK(ifScopeLoc.end < fnScope1Loc.end);
-
-		const auto elseScopeId = fnScope1Node.children[1];
-		REQUIRE(elseScopeId < scopes.Size());
-		const auto& elseScopeNode = scopes.nodes[elseScopeId];
-		CHECK(elseScopeNode.parent == fnScope1Id);
-		CHECK(elseScopeNode.children.size() == 0);
-
-		const auto elseScopeLoc = scopes.locations[elseScopeId];
-		CHECK(elseScopeLoc.start > ifScopeLoc.start);
-		CHECK(elseScopeLoc.end > ifScopeLoc.end);
-		CHECK(elseScopeLoc.end < fnScope1Loc.end);
-
-		// function 2
-		const auto fnScope2Id = envScopeNode.children[1];
-		REQUIRE(fnScope2Id < scopes.Size());
-		const auto& fnScope2Node = scopes.nodes[fnScope2Id];
-		CHECK(fnScope2Node.parent == ui::kEnvScopeId);
-		REQUIRE(fnScope2Node.children.size() == 1);
-
-		const auto fnScope2Loc = scopes.locations[fnScope2Id];
-		CHECK(fnScope2Loc.start > fnScope1Loc.end);
-		CHECK(fnScope2Loc.end > fnScope1Loc.end);
-		CHECK(fnScope2Loc.end <= envScopeLoc.end);
-
-		const auto whileScopeId = fnScope2Node.children[0];
-		REQUIRE(whileScopeId < scopes.Size());
-		const auto& whileScopeNode = scopes.nodes[whileScopeId];
-		CHECK(whileScopeNode.parent == fnScope2Id);
-		CHECK(whileScopeNode.children.size() == 0);
-
-		const auto whileScopeLoc = scopes.locations[whileScopeId];
-		CHECK(whileScopeLoc.start > fnScope2Loc.start);
-		CHECK(whileScopeLoc.end < fnScope2Loc.end);
-	}
-
-	SECTION("Symbols")
-	{
-		const auto& syms = ctx.symbols;
-		REQUIRE(syms.size() == 10);
-
-		const auto& sym0 = syms[{0}];
-		CHECK(sym0.declaration.name == "player");
-		CHECK(sym0.declaration.location.start > 0);
-		CHECK(sym0.declaration.location.end > sym0.declaration.location.start);
-		CHECK(sym0.declaration.scope == ui::kEnvScopeId);
-		CHECK(sym0.declaration.visibleFrom == 0);
-		CHECK(sym0.kind == ui::SymbolKind::Global);
-		CHECK(sym0.referenceSlot == ui::ReferenceSlotID{ 0 });
-
-		const auto& sym1 = syms[{1}];
-		CHECK(sym1.declaration.name == "multiplier");
-		CHECK(sym1.declaration.location.start > sym0.declaration.location.end);
-		CHECK(sym1.declaration.scope == ui::kEnvScopeId);
-		CHECK(sym1.declaration.visibleFrom >= sym1.declaration.location.end);
-		CHECK(sym1.kind == ui::SymbolKind::Local);
-		CHECK(sym1.referenceSlot == ui::ReferenceSlotID{ 1 });
-
-		const auto& sym2 = syms[{2}];
-		CHECK(sym2.declaration.name == "foo");
-		CHECK(sym2.declaration.location.start > sym1.declaration.location.end);
-		CHECK(sym2.declaration.scope == ui::kEnvScopeId);
-		CHECK(sym2.declaration.visibleFrom >= sym2.declaration.location.end);
-		CHECK(sym2.kind == ui::SymbolKind::Local);
-		CHECK(sym2.referenceSlot == ui::ReferenceSlotID{ 2 });
-
-		const auto& sym3 = syms[{3}];
-		CHECK(sym3.declaration.name == "value");
-		CHECK(sym3.declaration.location.start > sym2.declaration.location.end);
-		CHECK(sym3.declaration.scope == ui::ScopeID{1});
-		CHECK(sym3.declaration.visibleFrom >= sym3.declaration.location.end);
-		CHECK(sym3.kind == ui::SymbolKind::Parameter);
-		CHECK(sym3.referenceSlot == ui::ReferenceSlotID{ 3 });
-
-		const auto& sym4 = syms[{4}];
-		CHECK(sym4.declaration.name == "bonus");
-		CHECK(sym4.declaration.location.start > sym3.declaration.location.end);
-		CHECK(sym4.declaration.scope == ui::ScopeID{ 1 });
-		CHECK(sym4.declaration.visibleFrom >= sym4.declaration.location.end);
-		CHECK(sym4.kind == ui::SymbolKind::Parameter);
-		CHECK(sym4.referenceSlot == ui::ReferenceSlotID{ 4 });
-
-		const auto& sym5 = syms[{5}];
-		CHECK(sym5.declaration.name == "score");
-		CHECK(sym5.declaration.location.start > sym4.declaration.location.end);
-		CHECK(sym5.declaration.scope == ui::kEnvScopeId);
-		CHECK(sym5.declaration.visibleFrom == 0);
-		CHECK(sym5.kind == ui::SymbolKind::Global);
-		CHECK(sym5.referenceSlot == ui::ReferenceSlotID{ 5 });
-
-		const auto& sym6 = syms[{6}];
-		CHECK(sym6.declaration.name == "foo_result");
-		CHECK(sym6.declaration.location.start > sym5.declaration.location.end);
-		CHECK(sym6.declaration.scope == ui::ScopeID{ 1 });
-		CHECK(sym6.declaration.visibleFrom >= sym6.declaration.location.end);
-		CHECK(sym6.kind == ui::SymbolKind::Local);
-		CHECK(sym6.referenceSlot == ui::ReferenceSlotID{ 6 });
-
-		const auto& sym7 = syms[{7}];
-		CHECK(sym7.declaration.name == "score");
-		CHECK(sym7.declaration.location.start > sym6.declaration.location.end);
-		CHECK(sym7.declaration.scope == ui::ScopeID{ 3 });
-		CHECK(sym7.declaration.visibleFrom >= sym7.declaration.location.end);
-		CHECK(sym7.kind == ui::SymbolKind::Local);
-		CHECK(sym7.referenceSlot == ui::ReferenceSlotID{ 7 });
-
-		const auto& sym8 = syms[{8}];
-		CHECK(sym8.declaration.name == "bar");
-		CHECK(sym8.declaration.location.start > sym7.declaration.location.end);
-		CHECK(sym8.declaration.scope == ui::kEnvScopeId);
-		CHECK(sym8.declaration.visibleFrom == 0);
-		CHECK(sym8.kind == ui::SymbolKind::Global);
-		CHECK(sym8.referenceSlot == ui::ReferenceSlotID{ 8 });
-
-		const auto& sym9 = syms[{9}];
-		CHECK(sym9.declaration.name == "bar_result");
-		CHECK(sym9.declaration.location.start > sym8.declaration.location.end);
-		CHECK(sym9.declaration.scope == ui::ScopeID{ 4 });
-		CHECK(sym9.declaration.visibleFrom >= sym9.declaration.location.end);
-		CHECK(sym9.kind == ui::SymbolKind::Local);
-		CHECK(sym9.referenceSlot == ui::ReferenceSlotID{ 9 });
-	}
-
-	SECTION("Functions")
-	{
-		const auto& fns = ctx.functions;
-		REQUIRE(fns.size() == 2);
-
-		const auto& syms = ctx.symbols;
-		REQUIRE(syms.size() == 10);
-
-		const ui::FunctionID fn0Id{ 0 };
-		const auto& fn0 = fns[fn0Id];
-		CHECK(fn0.innerScope == ui::ScopeID{ 1 });
-
-		const ui::SymbolID fn0SymId{ 2 };
-		const auto& fn0SymDeclValue = GetSymbolDeclarationValue(ctx, fn0SymId);
-		REQUIRE(fn0SymDeclValue.meta.Is<ui::FunctionID>());
-		CHECK(fn0SymDeclValue.meta.Get<ui::FunctionID>() == fn0Id);
-
-		const ui::FunctionID fn1Id{ 1 };
-		const auto& fn1 = fns[fn1Id];
-		CHECK(fn1.innerScope == ui::ScopeID{ 4 });
-
-		const ui::SymbolID fn1SymId{ 8 };
-		const auto& fn1SymDeclValue = GetSymbolDeclarationValue(ctx, fn1SymId);
-		REQUIRE(fn1SymDeclValue.meta.Is<ui::FunctionID>());
-		CHECK(fn1SymDeclValue.meta.Get<ui::FunctionID>() == fn1Id);
-	}
+    types.ParseUserTypeArgs<TestPoint>("SDL_FPoint");
+    types.ParseUserTypeArgs<TestEntity>(
+        "Entity",
+        "getPosition", &TestEntity::getPosition,
+        "health", &TestEntity::health,
+        "reset", &TestEntity::reset);
+    types.Commit();
 }
 
+ui::LuaSourceDocumentExpiriments3 ParseDocument(
+    const std::string& source, const ParsedLuaUserTypeInfo& types)
+{
+    auto parser = ui::CreateUniqueTSParserPtr();
+    REQUIRE(parser);
+    REQUIRE(ts_parser_set_language(parser.get(), tree_sitter_lua()));
 
-} // test
+    auto tree = ui::CreateUniqueTSTreePtr(parser.get(), nullptr, source);
+    REQUIRE(tree);
 
+    auto cursor = ui::TreeCursor(ts_tree_root_node(tree.get()), source);
+    REQUIRE(cursor);
+
+    return ui::LuaSourceDocumentExpiriments3::Parse(cursor, types);
+}
+
+const ui::LuaSourceDocumentExpiriments3::Declaration* FindDeclaration(
+    const ui::LuaSourceDocumentExpiriments3& document, std::string_view name)
+{
+    for (const auto& declaration : document.Declarations())
+        if (declaration.name == name) return &declaration;
+    return nullptr;
+}
+
+const ui::LuaSourceDocumentExpiriments3::Chain* FindChainContaining(
+    const ui::LuaSourceDocumentExpiriments3& document, size_t offset)
+{
+    const ui::LuaSourceDocumentExpiriments3::Chain* result = nullptr;
+    for (const auto& chain : document.Chains())
+    {
+        if (!chain.Contains(offset)) continue;
+        if (!result || chain.location.Length() < result->location.Length()) result = &chain;
+    }
+    return result;
+}
+
+} // namespace
+
+TEST_CASE("Lua semantic document loads a test script", "[ui][lua][semantic]")
+{
+    const auto source = LoadTestScript("semantic_document_test.lua");
+    REQUIRE_FALSE(source.empty());
+    CHECK(source.find("entity:getPosition()") != std::string::npos);
+}
+
+TEST_CASE("Lua semantic document collects declarations and literal types", "[ui][lua][semantic]")
+{
+    const std::string source =
+        "local count = 42\n"
+        "local label = 'hello'\n"
+        "local enabled = true\n"
+        "local nothing = nil\n";
+    ParsedLuaUserTypeInfo types;
+    const auto document = ParseDocument(source, types);
+
+    const auto* count = FindDeclaration(document, "count");
+    const auto* label = FindDeclaration(document, "label");
+    const auto* enabled = FindDeclaration(document, "enabled");
+    const auto* nothing = FindDeclaration(document, "nothing");
+
+    REQUIRE(count);
+    REQUIRE(label);
+    REQUIRE(enabled);
+    REQUIRE(nothing);
+    CHECK(count->type.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::Number);
+    CHECK(label->type.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::String);
+    CHECK(enabled->type.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::Boolean);
+    CHECK(nothing->type.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::Nil);
+}
+
+TEST_CASE("Lua semantic document resolves usertype members and return types", "[ui][lua][semantic]")
+{
+    const std::string source =
+        "local entity: Entity\n"
+        "local point = entity:getPosition()\n"
+        "entity.health = 10\n"
+        "entity:reset()\n";
+    ParsedLuaUserTypeInfo types;
+    RegisterTestTypes(types);
+    const auto document = ParseDocument(source, types);
+
+    const auto position = source.find("getPosition");
+    REQUIRE(position != std::string::npos);
+    const auto positionQuery = document.QueryAtByte(position);
+    REQUIRE(positionQuery);
+    REQUIRE(positionQuery.activeMember);
+    CHECK(positionQuery.activeMember->name == "getPosition");
+    CHECK(positionQuery.activeMember->invoked);
+    CHECK(positionQuery.activeMember->memberKind == LuaUsertypeMemberKind::Method);
+    CHECK(positionQuery.activeMember->returnType.id == TypeInfo<TestPoint>::hash32);
+    CHECK(positionQuery.activeMember->returnType.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::UserType);
+    CHECK(positionQuery.diagnostics.empty());
+
+    const auto health = source.find("health");
+    REQUIRE(health != std::string::npos);
+    const auto healthQuery = document.QueryAtByte(health);
+    REQUIRE(healthQuery);
+    REQUIRE(healthQuery.activeMember);
+    CHECK(healthQuery.activeMember->memberKind == LuaUsertypeMemberKind::Field);
+    CHECK(healthQuery.activeMember->type.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::Number);
+
+    const auto reset = source.find("reset");
+    REQUIRE(reset != std::string::npos);
+    const auto resetQuery = document.QueryAtByte(reset);
+    REQUIRE(resetQuery);
+    REQUIRE(resetQuery.activeMember);
+    CHECK(resetQuery.activeMember->invoked);
+    CHECK(resetQuery.activeMember->returnType.kind == ui::LuaSourceDocumentExpiriments3::TypeKind::Unknown);
+}
+
+TEST_CASE("Lua semantic document diagnoses invalid member access", "[ui][lua][semantic]")
+{
+    const std::string source =
+        "local entity: Entity\n"
+        "entity.getPosition()\n"
+        "entity:health()\n"
+        "entity:missing()\n";
+    ParsedLuaUserTypeInfo types;
+    RegisterTestTypes(types);
+    const auto document = ParseDocument(source, types);
+
+    const auto dotMethod = source.find("getPosition");
+    REQUIRE(dotMethod != std::string::npos);
+    const auto dotQuery = document.QueryAtByte(dotMethod);
+    REQUIRE(dotQuery);
+    REQUIRE(dotQuery.activeMember);
+    CHECK_FALSE(dotQuery.activeMember->diagnostics.empty());
+    CHECK(dotQuery.activeMember->diagnostics.front().code ==
+          ui::LuaSourceDocumentExpiriments3::DiagnosticCode::InvalidAccessOperator);
+
+    const auto fieldCall = source.find("health");
+    REQUIRE(fieldCall != std::string::npos);
+    const auto fieldQuery = document.QueryAtByte(fieldCall);
+    REQUIRE(fieldQuery);
+    REQUIRE(fieldQuery.activeMember);
+    CHECK_FALSE(fieldQuery.activeMember->diagnostics.empty());
+    CHECK(fieldQuery.activeMember->diagnostics.back().code ==
+          ui::LuaSourceDocumentExpiriments3::DiagnosticCode::ValueNotCallable);
+
+    const auto missing = source.find("missing");
+    REQUIRE(missing != std::string::npos);
+    const auto missingQuery = document.QueryAtByte(missing);
+    REQUIRE(missingQuery);
+    REQUIRE(missingQuery.activeMember);
+    CHECK_FALSE(missingQuery.activeMember->diagnostics.empty());
+    CHECK(missingQuery.activeMember->diagnostics.front().code ==
+          ui::LuaSourceDocumentExpiriments3::DiagnosticCode::UnknownMember);
+}
+
+TEST_CASE("Lua semantic document diagnoses unknown symbols and types", "[ui][lua][semantic]")
+{
+    const std::string source =
+        "local entity: MissingType\n"
+        "unknownEntity:getPosition()\n";
+    ParsedLuaUserTypeInfo types;
+    const auto document = ParseDocument(source, types);
+
+    CHECK(std::any_of(document.Diagnostics().begin(), document.Diagnostics().end(),
+        [](const auto& diagnostic) {
+            return diagnostic.code == ui::LuaSourceDocumentExpiriments3::DiagnosticCode::UnknownType;
+        }));
+    CHECK(std::any_of(document.Diagnostics().begin(), document.Diagnostics().end(),
+        [](const auto& diagnostic) {
+            return diagnostic.code == ui::LuaSourceDocumentExpiriments3::DiagnosticCode::UnknownSymbol;
+        }));
+}
+
+TEST_CASE("Lua semantic document selects the smallest chain at a cursor", "[ui][lua][semantic]")
+{
+    const std::string source =
+        "local entity: Entity\n"
+        "entity:getPosition()\n";
+    ParsedLuaUserTypeInfo types;
+    RegisterTestTypes(types);
+    const auto document = ParseDocument(source, types);
+
+    const auto offset = source.find("getPosition");
+    REQUIRE(offset != std::string::npos);
+    const auto* chain = FindChainContaining(document, offset);
+    REQUIRE(chain);
+    CHECK(chain->rootName == "entity");
+    REQUIRE(chain->members.size() == 1);
+    CHECK(chain->members.front().name == "getPosition");
+
+    const auto outside = document.QueryAtByte(source.size());
+    CHECK_FALSE(outside);
+}
+
+} // namespace test
 #endif
