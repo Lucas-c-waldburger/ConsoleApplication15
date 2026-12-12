@@ -136,6 +136,32 @@ inline uint32_t GetNativeLuaTypeId(std::string_view name)
 	return kInvalidLuaTypeId;
 }
 
+inline constexpr std::string_view GetNativeLuaTypeName(uint32_t typeId) noexcept
+{
+	if (typeId == kNativeBooleanLuaTypeId)
+	{
+		return "boolean";
+	}
+	if (typeId == kNativeNumberLuaTypeId)
+	{
+		return "number";
+	}
+	if (typeId == kNativeStringLuaTypeId)
+	{
+		return "string";
+	}
+	if (typeId == kNativeTableLuaTypeId)
+	{
+		return "table";
+	}
+	if (typeId == kNativeFunctionLuaTypeId)
+	{
+		return "function";
+	}
+
+	return {};
+}
+
 template <typename T>
 inline constexpr std::string_view GetNativeLuaTypeName() noexcept
 {

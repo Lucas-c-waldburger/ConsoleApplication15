@@ -56,8 +56,8 @@ std::string_view ObjectFieldAutoCompleteData::GetFullExpressionText(std::string_
 
 bool ObjectFieldAutoCompleteData::MemberKindMatchesAccessor(LuaUsertypeMemberKind kind) const noexcept
 {
-    return (accessor == '.' && IsMemberKindField(kind)) ||
-           (accessor == ':' && IsMemberKindFunction(kind));
+    return (accessor == '.' && IsMemberKindFieldAccessed(kind)) ||
+           (accessor == ':' && IsMemberKindMethodAccessed(kind));
 }
 
 bool ObjectFieldAutoCompleteData::CursorInExpressionRange(size_t cursorBytePos) const noexcept

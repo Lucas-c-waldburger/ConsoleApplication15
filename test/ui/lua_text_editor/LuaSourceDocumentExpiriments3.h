@@ -6,6 +6,9 @@
 #include "../../core/StableSOA.h"
 #include "TreeCursor.h"
 #include "TreeFieldIDReference.h"
+#include "StrongIndex.h"
+#include "IDKey.h"
+#include "../../scripting/ParsedLuaUserTypeInfo.h"
 
 namespace ui {
 
@@ -43,70 +46,6 @@ inline constexpr uint32_t kUnresolvedLuaTypeId =
 inline constexpr uint32_t kNilLuaTypeId =
 	TypeInfo<detail::NilLuaTypeId>::hash32;
 
-template <size_t unique>
-struct StrongIndex
-{
-	uint32_t value = Null<uint32_t>();
-	explicit constexpr operator bool() const noexcept { return value != Null<uint32_t>(); }
-	constexpr bool operator!() const noexcept { return value == Null<uint32_t>(); }
-
-	constexpr auto operator<=>(const StrongIndex& other) const noexcept = default;
-	constexpr auto operator<=>(size_t i) const noexcept
-	{
-		return static_cast<size_t>(value) <=> i;
-	}
-
-	constexpr StrongIndex& operator++() { return ++value; }
-};
-
-} // ui
-
-namespace std {
-
-template <size_t unique>
-struct hash<ui::StrongIndex<unique>> {
-	size_t operator()(const ui::StrongIndex<unique> id) const noexcept {
-		return std::hash<uint32_t>{}(id.value);
-	}
-};
-
-} // std
-
-namespace ui {
-
-template <typename> struct is_strong_index : std::false_type {};
-template <size_t unique> struct is_strong_index<StrongIndex<unique>> : std::true_type {};
-
-template <typename ID, typename T> requires is_strong_index<ID>::value
-	class StrongIndexVector
-{
-public:
-	template <typename U> requires std::convertible_to<U, T>
-	void push_back(U&& u) { data_.push_back(std::forward<U>(u)); }
-
-	template <typename...Args> requires std::constructible_from<T, Args...>
-	T& emplace_back(Args&&...args) { return data_.emplace_back(std::forward<Args>(args)...); }
-
-	T& operator[](ID id) { return data_[static_cast<size_t>(id.value)]; }
-	const T& operator[](ID id) const { return data_[static_cast<size_t>(id.value)]; }
-
-	auto begin() { return data_.begin(); }
-	auto begin() const { return data_.begin(); }
-	auto end() { return data_.end(); }
-	auto end() const { return data_.end(); }
-
-	bool empty() const noexcept { return data_.empty(); }
-	size_t size() const noexcept { return data_.size(); }
-
-	T& front() { return data_.front(); }
-	const T& front() const { return data_.front(); }
-	T& back() { return data_.back(); }
-	const T& back() const { return data_.back(); }
-
-private:
-	std::vector<T> data_;
-};
-
 using SymbolID = StrongIndex<0>;
 using ScopeID = StrongIndex<1>;
 using TableID = StrongIndex<2>;
@@ -117,7 +56,13 @@ using FieldID = StrongIndex<6>;
 using ReferenceSlotID = StrongIndex<7>;
 using SentinelTypeID = StrongIndex<8>;
 using CompoundValueID = StrongIndex<9>;
-using CompoundKeyID = StrongIndex<10>;
+using UnresolvedSymbolID = StrongIndex<10>;
+using UnresolvedReferenceID = StrongIndex<11>;
+using UnresolvedReferenceSlotID = StrongIndex<12>;
+using InvocationID = StrongIndex<13>;
+using SymbolIdentifierNodeID = StrongIndex<14>;
+using SymbolIdentifierDataID = StrongIndex<15>;
+using UnresolvedInvocationID = StrongIndex<16>;
 
 template <typename T> using SymbolIDVector = StrongIndexVector<SymbolID, T>;
 template <typename T> using ScopeIDVector = StrongIndexVector<ScopeID, T>;
@@ -128,38 +73,18 @@ template <typename T> using FunctionIDVector = StrongIndexVector<FunctionID, T>;
 template <typename T> using FieldIDVector = StrongIndexVector<FieldID, T>;
 template <typename T> using ReferenceSlotIDVector = StrongIndexVector<ReferenceSlotID, T>;
 template <typename T> using CompoundValueIDVector = StrongIndexVector<CompoundValueID, T>;
-template <typename T> using CompoundKeyIDVector = StrongIndexVector<CompoundKeyID, T>;
+template <typename T> using UnresolvedSymbolIDVector = StrongIndexVector<UnresolvedSymbolID, T>;
+template <typename T> using UnresolvedReferenceIDVector = StrongIndexVector<UnresolvedReferenceID, T>;
+template <typename T> using UnresolvedReferenceSlotIDVector = StrongIndexVector<UnresolvedReferenceSlotID, T>;
+template <typename T> using InvocationIDVector = StrongIndexVector<InvocationID, T>;
+template <typename T> using SymbolIdentifierNodeIDVector = StrongIndexVector<SymbolIdentifierNodeID, T>;
+template <typename T> using SymbolIdentifierDataIDVector = StrongIndexVector<SymbolIdentifierDataID, T>;
+template <typename T> using UnresolvedInvocationIDVector = StrongIndexVector<UnresolvedInvocationID, T>;
 
 inline constexpr ScopeID kEnvScopeId{ 0 };
 
-struct IDKey
-{
-	uint32_t idType = Null<uint32_t>();
-	uint32_t idValue = Null<uint32_t>();
-
-	template <typename ID> requires is_strong_index<ID>::value
-	constexpr bool Is() const noexcept { return idType == TypeInfo<ID>::hash32; }
-
-	template <typename ID> requires is_strong_index<ID>::value
-	constexpr ID Get() const noexcept { return ID{ .value = idValue }; }
-
-	constexpr operator bool() const noexcept 
-	{
-		return idType != Null<uint32_t>() && idValue != Null<uint32_t>();
-	}
-	constexpr bool operator!() const noexcept { return !(*this); }
-
-	template <typename ID> requires is_strong_index<ID>::value
-	static constexpr IDKey Create(size_t idVal)
-	{
-		return { .idType = TypeInfo<ID>::hash32, .idValue = static_cast<uint32_t>(idVal) };
-	}
-	template <typename ID> requires is_strong_index<ID>::value
-	static constexpr IDKey Create(ID idVal)
-	{
-		return { .idType = TypeInfo<ID>::hash32, .idValue = idVal.value };
-	}
-};
+static constexpr LuaUsertypeMemberKind kNoMemberKind =
+	std::numeric_limits<LuaUsertypeMemberKind>::max();
 
 struct ScopeNode
 {
@@ -172,11 +97,13 @@ struct ScopeTree
 	ScopeIDVector<ScopeNode> nodes;
 	ScopeIDVector<SourceLocation> locations;
 	ScopeIDVector<std::vector<SymbolID>> declarations;
+	ScopeIDVector<FunctionID> functionIdentities;
 
 	ScopeID current;
 
 	size_t Size() const;
 	ScopeID PushScope(SourceLocation scopeLoc);
+	ScopeID PushScope(SourceLocation scopeLoc, FunctionID functionId);
 	bool PopScope();
 };
 
@@ -184,9 +111,23 @@ struct Value
 {
 	IDKey type = IDKey::Create<SentinelTypeID>(kUnresolvedLuaTypeId);
 
-	bool IsCompound() const noexcept { return type.Is<CompoundValueID>(); }
-	bool IsResolved() const noexcept { return !type.Is<SentinelTypeID>() ||
+	constexpr bool IsCompound() const noexcept { return type.Is<CompoundValueID>(); }
+	constexpr bool IsResolved() const noexcept { return !type.Is<SentinelTypeID>() ||
 											   type.idValue != kUnresolvedLuaTypeId; }
+
+	// points to an added unresolved global symbol that may be a usertype
+	constexpr bool IsUnresolved() const noexcept { return type.Is<UnresolvedReferenceID>(); }
+
+	constexpr bool IsTypeID() const noexcept { return type.Is<SentinelTypeID>(); }
+	constexpr bool IsTable() const noexcept { return type.Is<TableID>(); }
+	constexpr bool IsFunction() const noexcept { return type.Is<FunctionID>(); }
+	constexpr bool IsInvocation() const noexcept { return type.Is<InvocationID>(); }
+};
+
+struct Invocation
+{
+	FunctionID function;
+	std::vector<IDKey> arguments;
 };
 
 struct CompoundValue
@@ -197,11 +138,6 @@ struct CompoundValue
 struct Table
 {
 	std::vector<FieldID> fields;
-};
-
-struct CompoundKey
-{
-	std::vector<IDKey> ids;
 };
 
 struct Reference
@@ -250,7 +186,132 @@ struct Field
 	TableID table;
 };
 
+struct UnresolvedReference
+{
+	UnresolvedSymbolID symbol;
+	SourceLocation location;
+	IndexExpressionType indexType;
+	IDKey assignedType;
+	Reference::Activity activity;
+	UnresolvedReferenceID parent;
+	UnresolvedInvocationID invocation;
+};
+
+struct UnresolvedInvocation
+{
+	std::vector<IDKey> arguments;
+};
+
+struct CompoundUnresolvedReference
+{
+	std::vector<UnresolvedReferenceID> references;
+};
+
+struct UnresolvedSymbol
+{
+	std::string_view name;
+	UnresolvedSymbolID parent;
+	std::vector<UnresolvedSymbolID> children;
+	LuaUsertypeMemberKind observedMemberKind;
+};
+
+struct DeclarationSymbolKind
+{
+	Symbol::Kind kind = Symbol::Kind::Global;
+	SourceLocation textSpan;
+
+	constexpr bool ImplicitGlobal() const noexcept { return kind == Symbol::Kind::Global &&
+													 textSpan.Length() > 0; }
+};
+
 struct ParseContext;
+
+struct SymbolIdentifierNode
+{
+	SymbolIdentifierDataID data;
+	SymbolIdentifierNodeID child;
+	std::vector<SymbolIdentifierNodeID> arguments;
+
+	bool WasInvoked() const noexcept { return !arguments.empty(); }
+	bool HasArguments() const noexcept { return arguments.size() > 0 && arguments.front(); }
+};
+
+struct SymbolIdentifierTree
+{
+	SymbolIdentifierNodeIDVector<SymbolIdentifierNode> identifiers;
+
+	SymbolIdentifierDataIDVector<std::string_view> names; 
+	SymbolIdentifierDataIDVector<SourceLocation> locations;
+	SymbolIdentifierDataIDVector<IndexExpressionType> indexAccess;
+	SymbolIdentifierDataIDVector<uint32_t> literalTypes;
+
+	void Clear()
+	{
+		identifiers.clear();
+		names.clear();
+		locations.clear();
+		indexAccess.clear();
+		literalTypes.clear();
+	}
+
+	size_t DataCount() const
+	{
+		const size_t sz = names.size();
+
+		assert(sz == locations.size());
+		assert(sz == indexAccess.size());
+		assert(sz == literalTypes.size());
+
+		return sz;
+	}
+
+	size_t IdentifierCount() const noexcept
+	{
+		return identifiers.size();
+	}
+
+	SymbolIdentifierDataID AddDataEntry()
+	{
+		const SymbolIdentifierDataID newDataId{ DataCount() };
+
+		names.emplace_back();
+		locations.emplace_back();
+		indexAccess.emplace_back(IndexExpressionType::None);
+		literalTypes.emplace_back(kInvalidLuaTypeId);
+
+		return newDataId;
+	}
+
+	SymbolIdentifierNodeID AddChildIdentifier(SymbolIdentifierNodeID current)
+	{
+		assert(current < DataCount());
+
+		const SymbolIdentifierNodeID newChildId{ IdentifierCount() };
+
+		auto& newChildNode = identifiers.emplace_back();
+		newChildNode.data = AddDataEntry();
+
+		identifiers[current].child = newChildId;
+
+		return newChildId;
+	}
+
+	SymbolIdentifierNodeID AddArgumentIdentifier(SymbolIdentifierNodeID current)
+	{
+		assert(current < DataCount());
+
+		const SymbolIdentifierNodeID newArgId{ IdentifierCount() };
+
+		auto& newArgNode = identifiers.emplace_back();
+		newArgNode.data = AddDataEntry();
+
+		identifiers[current].arguments.emplace_back(newArgId);
+
+		return newArgId;
+	}
+};
+
+static SymbolIdentifierTree NewParseSymbolIdentifiers(TreeCursor& cursor, ParseContext& ctx);
 
 struct SymbolIdentifiers
 {
@@ -259,10 +320,57 @@ struct SymbolIdentifiers
 	std::vector<IndexExpressionType> indexTypes;
 	std::vector<bool> invocations;
 
-	operator bool() const { return !text.empty() && indexTypes.size() == text.size() - 1; }
+	operator bool() const { return !text.empty() && locations.size() == text.size() &&
+								   invocations.size() == text.size() && 
+								   indexTypes.size() == text.size() - 1; }
 	bool operator!() const { return !(*this); }
 
 	static SymbolIdentifiers Parse(TreeCursor& cursor, ParseContext& ctx);
+};
+
+struct SymbolIdentifiers2
+{
+	std::vector<std::string_view> names;
+	std::vector<SourceLocation> locations;
+	std::vector<IndexExpressionType> indexAccess;
+	std::vector<uint32_t> literalTypes;
+	std::vector<TreeNode> arguments;
+
+	bool WasInvoked(size_t i) const noexcept { return i < Size() && arguments[i]; }
+
+	size_t Size() const
+	{
+		const size_t sz = names.size();
+		assert(sz == locations.size());
+		assert(sz == indexAccess.size());
+		assert(sz == literalTypes.size());
+		assert(sz == arguments.size());
+
+		return sz;
+	}
+
+	void Clear()
+	{
+		std::vector<std::string_view>{}.swap(names);
+		std::vector<SourceLocation>{}.swap(locations);
+		std::vector<IndexExpressionType>{}.swap(indexAccess);
+		std::vector<uint32_t>{}.swap(literalTypes);
+		std::vector<TreeNode>{}.swap(arguments);
+	}
+
+	size_t AddEntry()
+	{
+		const auto idx = Size();
+		names.emplace_back();
+		locations.emplace_back();
+		indexAccess.emplace_back(IndexExpressionType::None);
+		literalTypes.emplace_back(kInvalidLuaTypeId);
+		arguments.emplace_back();
+
+		return idx;
+	}
+
+	static SymbolIdentifiers2 Parse(TreeCursor& cursor, ParseContext& ctx);
 };
 
 struct TypedIdentifier
@@ -272,10 +380,10 @@ struct TypedIdentifier
 	SourceLocation nameSpan;
 	SourceLocation typeSpan;
 
-	explicit operator bool() const noexcept { return !symbolName.empty() && nameSpan.end > nameSpan.start; }
+	explicit operator bool() const noexcept { return !symbolName.empty() && nameSpan.Length() > 0; }
 	bool operator!() const noexcept { return !(static_cast<bool>(*this)); }
 
-	bool HasType() const noexcept { return !typeName.empty() && typeSpan.end > typeSpan.start; }
+	bool HasType() const noexcept { return !typeName.empty() && typeSpan.Length() > 0; }
 
 	static TypedIdentifier Parse(TreeCursor& cursor, ParseContext& ctx);
 };
@@ -284,6 +392,12 @@ struct SymRefPair
 {
 	SymbolID symbol;
 	ReferenceID reference;
+};
+
+struct UnresolvedSymRefPair
+{
+	UnresolvedSymbolID symbol;
+	UnresolvedReferenceID reference;
 };
 
 struct Model
@@ -297,7 +411,6 @@ struct Model
 	ValueIDVector<Value> values;
 	FieldIDVector<Field> fields;
 	CompoundValueIDVector<CompoundValue> compoundValues;
-	CompoundKeyIDVector<CompoundKey> compoundKeys;
 
 	template <typename ID> requires is_strong_index<ID>::value
 	bool IDInRange(ID id) const noexcept
@@ -338,10 +451,6 @@ struct Model
 		{
 			return id < fields.size();
 		}
-		else if constexpr (std::same_as<ID, CompoundKeyID>)
-		{
-			return id < compoundKeys.size();
-		}
 		else
 		{
 			return false;
@@ -353,13 +462,26 @@ struct Model
 		return IDInRange(pair.symbol) && IDInRange(pair.reference);
 	}
 
+	bool IDInRange(IDKey idKey) const noexcept;
+
 	SymbolID AddSymbol(std::string_view name, SourceLocation loc, ScopeID scope, 
 					   Symbol::Kind kind, size_t visibleFrom);
+	SymbolID AddSymbol(std::string_view name, SourceLocation loc, ScopeID scope,
+					   Symbol::Kind kind, size_t visibleFrom, IDKey valType);
 	SymbolID AddFieldSymbol(std::string_view name, SourceLocation loc, ScopeID scope, 
 							size_t visibleFrom, TableID tblId);
+	SymbolID AddFieldSymbol(std::string_view name, SourceLocation loc, ScopeID scope,
+							size_t visibleFrom, TableID tblId, IDKey valType);
+
 	ReferenceID AddReference(SymbolID symId, Reference ref);
+	ReferenceID AddReference(SymbolID symId, SourceLocation loc, ScopeID scope,
+							 size_t visibleFrom, Reference::Activity activity);
+	ReferenceID AddReference(SymbolID symId, SourceLocation loc, ScopeID scope,
+							 size_t visibleFrom, Reference::Activity activity, IDKey valType);
+
 	ValueID MakeValue();
 	ValueID MakeValue(IDKey type);
+	CompoundValueID ConvertToCompoundValue(ValueID valId);
 
 	TableID MakeTable();
 	FieldID AddField(TableID tblId, SymbolID symId);
@@ -369,56 +491,163 @@ struct Model
 	ReferenceID GetDeclarationReference(SymbolID symId) const;
 	bool IsDeclarationReference(SymbolID symId, ReferenceID refId) const;	
 
-	//SymbolID FindVisibleSymbol(std::string_view symName, ScopeID curScope, size_t byteOffset) const;
-	SymRefPair FindVisibleSymbol(const SymbolIdentifiers& symIdents, ScopeID curScope, size_t byteOffset) const;
+	SymRefPair FindVisibleSymbol(const SymbolIdentifiers& symIdents, ScopeID curScope, 
+								 size_t byteOffset) const;
+	SymRefPair FindVisibleSymbol(const SymbolIdentifierTree& symIdents, ScopeID curScope, 
+								 size_t byteOffset) const;
+	SymRefPair FindVisibleSymbol(SymRefPair parentSymRefPair, const SymbolIdentifierTree& symIdents, 
+								 ScopeID curScope, size_t byteOffset) const;
+
 	ReferenceID FindLastVisibleReference(SymbolID symId, ScopeID curScope, size_t byteOffset) const;
 	SymRefPair FindVisibleSymbol(std::string_view symName, ScopeID curScope, size_t byteOffset) const;
+	std::vector<SymRefPair> FindVisibleSymbols(const SymbolIdentifiers& symIdents, 
+											   ScopeID curScope, size_t byteOffset) const;
+	SymRefPair FindDeepestParentTableSymbol(const SymbolIdentifiers& symIdents, 
+											ScopeID curScope, size_t byteOffset) const;
 };
 
-
-struct ParsedCompoundSymbols
+struct ParsedIndexSymbols
 {
 	std::vector<SymRefPair> symRefPairs;
-	std::vector<bool> invocations;
+	std::vector<Reference::Activity> activities;
 
-	static ParsedCompoundSymbols Parse(TreeCursor& cursor, ScopeID curScope, size_t byteOffset, 
-									   ParseContext& ctx);
+	void Reserve(size_t count) { symRefPairs.reserve(count); activities.reserve(count); }
+
+	static ParsedIndexSymbols Parse(TreeCursor& cursor, ScopeID curScope, size_t byteOffset, 
+									Reference::Activity rw, ParseContext& ctx);
+	static ParsedIndexSymbols Parse(const SymbolIdentifiers& symIdents, ScopeID curScope, 
+									size_t byteOffset, Reference::Activity rw, ParseContext& ctx);
+	static ParsedIndexSymbols Parse(const SymbolIdentifierTree& symIdents, ScopeID curScope,
+									size_t byteOffset, Reference::Activity rw, ParseContext& ctx);
+	//static ParsedIndexSymbols Parse(std::span<const SymbolIdentifiers> symIdents, 
+	//								   const SymRefPair& start, ScopeID curScope,
+	//								   size_t byteOffset, ParseContext& ctx);
+};
+
+using ParsedCompoundUserTypes = std::vector<uint32_t>;
+
+ParsedCompoundUserTypes ParseCompoundUserTypes(const SymbolIdentifiers& symIdents, ParseContext& ctx);
+
+struct UnresolvedSymbolNode
+{
+	UnresolvedSymbolID parent; // MAY NOT NEED PARENT
+	std::vector<UnresolvedSymbolID> children;
+};
+
+struct UnresolvedSymbolTree
+{
+	UnresolvedSymbolIDVector<UnresolvedSymbolNode> nodes;
+	UnresolvedSymbolIDVector<std::string_view> names;
+	UnresolvedSymbolIDVector<uint32_t> resolvedTypes;
+	UnresolvedSymbolIDVector<LuaUsertypeMemberKind> resolvedMemberKinds;
+	UnresolvedReferenceIDVector<UnresolvedReference> references;
+	UnresolvedInvocationIDVector<UnresolvedInvocation> invocations;
+
+	std::vector<UnresolvedSymbolID> rootChildren;
+
+	size_t SymbolCount() const;
+	size_t ReferenceCount() const noexcept { return references.size(); }
+
+	UnresolvedSymbolID AddUnresolvedSymbol(std::string_view name);
+	UnresolvedReferenceID AddUnresolvedReference(UnresolvedSymbolID symId, SourceLocation loc,
+											     Reference::Activity activity, 
+												 IndexExpressionType indexType,
+												 UnresolvedReferenceID parentRefId);
+
+	UnresolvedSymbolID AddUnresolvedFieldSymbol(std::string_view name, 
+												UnresolvedSymbolID parentSymId);
+
+	UnresolvedReferenceID AddUnresolvedSymbols(const SymbolIdentifiers& symIdents,
+											   Reference::Activity activity);
+	void ResolveTypes(const ParsedLuaUserTypeInfo& userTypeInfo);
+	void ResolveTypesImpl(const ParsedLuaUserTypeInfo& userTypeInfo, 
+						  UnresolvedSymbolID curUnresolvedSymId,
+						  ParsedLuaUserTypeInfo::DataIndex parentDataIdx);
+
+	UnresolvedSymbolID GetMatchingRootSymbol(std::string_view name) const;
+	UnresolvedSymbolID GetMatchingFieldSymbol(std::string_view name, 
+											  UnresolvedSymbolID parentSymId) const;
+
+	void Clear() noexcept
+	{
+		UnresolvedSymbolIDVector<UnresolvedSymbolNode>{}.swap(nodes);
+		UnresolvedSymbolIDVector<std::string_view>{}.swap(names);
+		UnresolvedSymbolIDVector<uint32_t>{}.swap(resolvedTypes);
+		UnresolvedSymbolIDVector<LuaUsertypeMemberKind>{}.swap(resolvedMemberKinds);
+		UnresolvedReferenceIDVector<UnresolvedReference>{}.swap(references);
+		std::vector<UnresolvedSymbolID>{}.swap(rootChildren);
+	}
 };
 
 struct ParseContext
 {
 	struct TempData
 	{
-		struct ReferenceExpression
-		{
-			ReferenceID reference;
-			uint32_t expressionIndex;
-		};
+		UnresolvedSymbolTree unresolvedSymbols;
+		InvocationIDVector<Invocation> invocations;
 
-		std::vector<std::pair<std::string_view, SymbolID>> declaredTypes;
-		std::vector<ReferenceExpression> referenceExpressions;
+		InvocationID AddInvocation(FunctionID fnId, std::vector<IDKey>&& args);
+
+		void Clear() noexcept
+		{
+			unresolvedSymbols.Clear();
+			invocations.clear();
+		}
 	};
 
 	Model model;
 	NodeSyntax syntax;
 	TempData tempData;
 	ValueID scriptReturnValue;
+	ParsedLuaUserTypeInfo userTypeInfo;
 	std::vector<SourceLocation> eraseSpans;
 	std::vector<SourceDocumentError> errors;
 
 	template <typename ID> requires is_strong_index<ID>::value
-	bool IDInRange(ID const) const noexcept { return model.IDInRange(id); }
-
+	bool IDInRange(ID id) const noexcept 
+	{ 
+		if constexpr (std::same_as<ID, UnresolvedSymbolID>)
+		{
+			return id.idValue < tempData.unresolvedSymbols.SymbolCount()
+		}
+		else if constexpr (std::same_as<ID, UnresolvedReferenceID>)
+		{
+			return id.idValue < tempData.unresolvedSymbols.ReferenceCount();
+		}
+		else if constexpr (std::same_as<ID, InvocationID>)
+		{
+			return id.idValue < tempData.invocations.size();
+		}
+		else
+		{
+			return model.IDInRange(id);
+		}
+	}
 	bool IDInRange(SymRefPair pair) const noexcept { return model.IDInRange(pair); }
+	bool IDInRange(IDKey idKey) const noexcept 
+	{ 
+		if (idKey.Is<UnresolvedSymbolID>()) { return IDInRange(idKey.Get<UnresolvedSymbolID>()); }
+		if (idKey.Is<UnresolvedReferenceID>()) { return IDInRange(idKey.Get<UnresolvedReferenceID>()); }
 
-	size_t SymbolCount() const noexcept { return model.symbols.size(); }
-	size_t ReferenceCount() const noexcept { return model.references.size(); }
-	size_t ReferenceSlotCount() const noexcept { return model.referenceSlots.size(); }
+		return model.IDInRange(idKey); 
+	}
 
 	SymbolID AddSymbol(std::string_view name, SourceLocation loc, ScopeID scope, 
-					   Symbol::Kind kind, size_t visibleFrom);
+					   DeclarationSymbolKind declKind, size_t visibleFrom);
+	SymbolID AddSymbol(std::string_view name, SourceLocation loc, ScopeID scope,
+					   DeclarationSymbolKind declKind, size_t visibleFrom, IDKey valType);
 	SymbolID AddSymbol(const TypedIdentifier& typedIdentifier, ScopeID scope,
-					   Symbol::Kind kind, size_t visibleFrom);
+					   DeclarationSymbolKind declKind, size_t visibleFrom);
+
+	SymbolID AddFieldSymbol(std::string_view name, SourceLocation loc, ScopeID scope,
+							size_t visibleFrom, TableID tblId);
+	SymbolID AddFieldSymbol(std::string_view name, SourceLocation loc, ScopeID scope,
+							size_t visibleFrom, TableID tblId, IDKey valType);
+
+	ReferenceID AddReference(SymbolID symId, SourceLocation loc, ScopeID scope,
+							 size_t visibleFrom, Reference::Activity activity);
+	ReferenceID AddReference(SymbolID symId, SourceLocation loc, ScopeID scope,
+							 size_t visibleFrom, Reference::Activity activity, IDKey valType);
 
 	ReferenceID AddReference(SymbolID symId, Reference ref);
 
@@ -431,10 +660,54 @@ struct ParseContext
 	TableID MakeTable() { return model.MakeTable(); }
 	FieldID AddField(TableID tblId, SymbolID symId) { return model.AddField(tblId, symId); }
 
-	bool IsLatestSymbol(SymbolID symId) const;
+	InvocationID AddInvocation(FunctionID fnId, const TreeNode& argsNode);
+	IDKey GetInvocationReturnType(InvocationID invId) const;
+	IDKey GetReturnTypeForFunctionOrInvocation(const Value& val) const;
+	FunctionID GetKnownFunctionIDForFunctionOrInvocation(IDKey idKey) const;
+
+	//UnresolvedSymbolID AddUnresolvedSymbol(std::string_view name)
+	//{
+	//	return tempData.unresolvedSymbols.AddUnresolvedSymbol(name);
+	//}
+	UnresolvedReferenceID AddUnresolvedSymbol(std::string_view name, SourceLocation loc,
+											  Reference::Activity activity, 
+											  IndexExpressionType indexType)
+	{
+		const auto unresolvedSymId = tempData.unresolvedSymbols.AddUnresolvedSymbol(name);
+		assert(IDInRange(unresolvedSymId));
+
+		return tempData.unresolvedSymbols.AddUnresolvedReference(unresolvedSymId, loc,
+																 activity, indexType, {});
+	}
+	UnresolvedReferenceID AddUnresolvedSymbols(const SymbolIdentifiers& symIdents,
+											   Reference::Activity rw)
+	{
+		return tempData.unresolvedSymbols.AddUnresolvedSymbols(symIdents, rw);
+	}
+
+	bool IsRootSymbolKnown(const SymbolIdentifiers& symIdents, ScopeID curScope) const;
+
+	void ResolveSymbolValues();
+	void CheckUserTypeSymbolAssignments();
+
+	void AddGlobalSymbolsForFunctionCall(FunctionID fnId, ScopeID curScope, size_t byteOffset);
+
+	void AddGlobalSymbolsForFunctionCalls(const ParsedIndexSymbols& compoundSyms, 
+										  std::span<const SourceLocation> locations,
+										  ScopeID curScope);
+
+	IDKey GetAssignmentReference(TreeCursor& cursor);
+
+	std::vector<IDKey> GetFunctionParameters(FunctionID fnId) const;
+
+	std::vector<IDKey> ParseArgumentValues(const SymbolIdentifierTree& symIdents,
+										   SymbolIdentifierNodeID nodeId, ScopeID curScope) const;
+	std::vector<IDKey> ParseArgumentValues(const SymbolIdentifiers2& symIdents, ScopeID curScope, 
+										   size_t index);
 
 	void AddError(const TreeNode& node, std::string_view msg);
 	void AddError(const TreeCursor& cursor, std::string_view msg);
+	void AddError(SourceLocation loc, std::string_view msg);
 };
 
 void AddVariableDeclarations(TreeCursor& cursor, ParseContext& ctx);
@@ -442,14 +715,14 @@ void AddAssignmentStatements(TreeCursor& cursor, ParseContext& ctx);
 void AddTableFields(TreeCursor& cursor, TableID tblId, ParseContext& ctx);
 void AddFunctionDeclaration(TreeCursor& cursor, ParseContext& ctx);
 bool AddFunctionDefinition(TreeCursor& cursor, FunctionID fnId, ParseContext& ctx);
-void AddReturnValue(TreeCursor& cursor, FunctionID curFnId, ParseContext& ctx);
+void AddReturnValue(TreeCursor& cursor, ParseContext& ctx);
 IDKey ResolveExpressionValue(TreeCursor& cursor, ParseContext& ctx, bool precedingFnCall = false);
 
-void ProcessBody(TreeCursor& cursor, FunctionID curFnId, ParseContext& ctx);
+void ProcessBody(TreeCursor& cursor, ParseContext& ctx);
 
 void BuildScopesAndGatherSymbols(TreeCursor& cursor, ParseContext& ctx);
 
-
+uint32_t ResolveTypeHint(std::string_view typeHint, ParseContext& ctx);
 
 } // ui
 

@@ -38,8 +38,8 @@ bool IsScopedSymbolKind(LuaSourceDocumentSymbol::Kind kind) noexcept
 constexpr bool MemberKindMatchesIndexExprType(LuaUsertypeMemberKind kind,
 											  IndexExpressionType type) noexcept
 {
-	return (type == IndexExpressionType::Dot && IsMemberKindField(kind)) ||
-		   (type == IndexExpressionType::Method && IsMemberKindFunction(kind));
+	return (type == IndexExpressionType::Dot && IsMemberKindFieldAccessed(kind)) ||
+		   (type == IndexExpressionType::Method && IsMemberKindMethodAccessed(kind));
 }
 
 enum class LuaSourceDocumentScopeType : uint8_t

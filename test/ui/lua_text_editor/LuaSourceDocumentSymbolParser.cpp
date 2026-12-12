@@ -54,8 +54,8 @@ bool NodeEndsCurrentScope(const TreeNode& node,
 constexpr bool MemberKindMatchesIndexExprType(LuaUsertypeMemberKind kind,
 											  IndexExpressionType type) noexcept
 {
-	return (type == IndexExpressionType::Dot && IsMemberKindField(kind)) ||
-		   (type == IndexExpressionType::Method && IsMemberKindFunction(kind));
+	return (type == IndexExpressionType::Dot && IsMemberKindFieldAccessed(kind)) ||
+		   (type == IndexExpressionType::Method && IsMemberKindMethodAccessed(kind));
 }
 
 // Go through previously added symbols and find the one with same name & scope

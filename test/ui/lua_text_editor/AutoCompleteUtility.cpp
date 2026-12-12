@@ -392,7 +392,7 @@ auto AutoCompleteUtility::GetUpdatedFillOptions(
 				}
 
 				auto& newOption = fillOptions.emplace_back(fieldName);
-				if (IsMemberKindFunction(userTypeMemberKinds[i]))
+				if (IsMemberKindMethodAccessed(userTypeMemberKinds[i]))
 				{
 					newOption.flags |= Option::IsMethod;
 

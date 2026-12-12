@@ -44,6 +44,10 @@ struct SourceLocation
 	{
 		return start <= byteOffset && byteOffset <= end;
 	}
+	constexpr size_t Length() const noexcept
+	{
+		return (end > start) ? end - start : 0;
+	}
 };
 
 struct SourceDocumentError
@@ -129,15 +133,22 @@ struct IndexExpressionInfo
 std::optional<IndexExpressionInfo>
 ExtractIndexExpressionInfo(const TreeNode& node);
 
-inline constexpr bool IsMemberKindField(LuaUsertypeMemberKind kind) noexcept
+inline constexpr bool IsMemberKindFieldAccessed(LuaUsertypeMemberKind kind) noexcept
 {
 	return kind == LuaUsertypeMemberKind::Field || 
-		   kind == LuaUsertypeMemberKind::Property;
+		   kind == LuaUsertypeMemberKind::Property ||
+		   kind == LuaUsertypeMemberKind::Constructor;
 }
-inline constexpr bool IsMemberKindFunction(LuaUsertypeMemberKind kind) noexcept
+inline constexpr bool IsMemberKindMethodAccessed(LuaUsertypeMemberKind kind) noexcept
 {
 	return kind == LuaUsertypeMemberKind::Method || 
 		   kind == LuaUsertypeMemberKind::Overload;
+}
+inline constexpr bool IsMemberKindCallable(LuaUsertypeMemberKind kind) noexcept
+{
+	return kind == LuaUsertypeMemberKind::Method ||
+		   kind == LuaUsertypeMemberKind::Overload ||
+		   kind == LuaUsertypeMemberKind::Constructor;
 }
 
 bool GoToSiblingWithNodeName(TreeCursor& cursor, std::string_view name);

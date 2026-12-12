@@ -114,7 +114,8 @@ enum class LuaUsertypeMemberKind
 	Field,
 	Method,
 	Property,
-	Overload
+	Overload,
+	Constructor
 };
 
 template <typename T, typename V>
@@ -179,12 +180,10 @@ inline void fill_ctor_args(std::index_sequence<Is...>, std::vector<uint32_t>& id
 	((fill_one_ctor_arg<Is, Ctor>(ids)), ...);
 }
 
-//template <size_t I, typename V>
-//inline void fill_one_field_arg(std::vector<uint32_t>& ids)
+//template <size_t I, typename Overload>
+//inline void fill_one_overload_arg(std::vector<uint32_t>& ids)
 //{
-//	using ArgType = std::remove_cvref_t<
-//		typename func_traits<V>::template arg_at<I>
-//	>;
+//	using ArgType = std::remove_cvref_t<func_traits<Overload>::template arg_at<I>>;
 //
 //	if constexpr (IsNativeLuaType<ArgType>())
 //	{
@@ -196,10 +195,10 @@ inline void fill_ctor_args(std::index_sequence<Is...>, std::vector<uint32_t>& id
 //	}
 //}
 //
-//template <size_t...Is, typename V>
-//inline void fill_field_args(std::index_sequence<Is...>, std::vector<uint32_t>& ids)
+//template <size_t...Is, typename Overload>
+//inline void fill_overload_args(std::index_sequence<Is...>, std::vector<uint32_t>& ids)
 //{
-//	((fill_one_field_arg<Is, V>(ids)), ...);
+//	((fill_one_overload_arg<Is, Overload>(ids)), ...);
 //}
 
 template <typename, typename>
@@ -219,7 +218,7 @@ struct add_lua_usertype_constructors<Class, sol::constructors<Ctors...>>
 													   std::vector<uint32_t>& resultTypeIds)
 		{
 			fieldNames.emplace_back("new");
-			memberKinds.emplace_back(LuaUsertypeMemberKind::Field);
+			memberKinds.emplace_back(LuaUsertypeMemberKind::Constructor);
 			resultTypeIds.emplace_back(TypeInfo<Class>::hash32);
 			
 			argTypeIds.emplace_back();
@@ -232,6 +231,39 @@ struct add_lua_usertype_constructors<Class, sol::constructors<Ctors...>>
 		), ...);
 	}
 };
+
+//template <typename, typename>
+//struct add_lua_usertype_overloads;
+//
+//template <typename Class, typename...Fns>
+//struct add_lua_usertype_overloads<Class, sol::overload_set<Fns...>>
+//{
+//	static void call(std::vector<std::string>& fieldNames,
+//					 std::vector<LuaUsertypeMemberKind>& memberKinds,
+//					 std::vector<std::vector<uint32_t>>& argTypeIds,
+//					 std::vector<uint32_t>& resultTypeIds)
+//	{
+//		static constexpr auto impl = []<typename Fn>(
+//			std::string_view fnName,
+//			std::vector<std::string>&fieldNames,
+//			std::vector<LuaUsertypeMemberKind>&memberKinds,
+//			std::vector<std::vector<uint32_t>>&argTypeIds,
+//			std::vector<uint32_t>&resultTypeIds)
+//		{
+//			fieldNames.emplace_back(fnName);
+//			memberKinds.emplace_back(LuaUsertypeMemberKind::Method);
+//			resultTypeIds.emplace_back(TypeInfo<Class>::hash32);
+//
+//			argTypeIds.emplace_back();
+//			static constexpr size_t argCount = std::tuple_size_v<extracted_ctor_args_t<Ctor>>;
+//			fill_ctor_args(std::make_index_sequence<argCount>{}, argTypeIds.back());
+//		};
+//
+//		((impl.template operator() < Ctors > (
+//			fieldnames, memberKinds, argTypeIds, resultTypeIds)
+//		), ...);
+//	}
+//};
 
 template <typename V>
 inline void FillLuaUsertypeFieldArgumentTypeIds(std::vector<uint32_t>& argTypeIds)

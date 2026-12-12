@@ -1020,6 +1020,7 @@
     <ClInclude Include="test\ui\InspectorCommon.h" />
     <ClInclude Include="test\ui\InspectorComponentPanel.h" />
     <ClInclude Include="test\ui\lua_text_editor\CursorDive.h" />
+    <ClInclude Include="test\ui\lua_text_editor\IDKey.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExipiriments2.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.h" />
@@ -1038,6 +1039,7 @@
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceParser.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaTextEditor.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaTextEditorCommon.h" />
+    <ClInclude Include="test\ui\lua_text_editor\StrongIndex.h" />
     <ClInclude Include="test\ui\lua_text_editor\TextDecorationUtility.h" />
     <ClInclude Include="test\ui\lua_text_editor\TreeCursor.h" />
     <ClInclude Include="test\ui\lua_text_editor\TreeFieldIDReference.h" />
