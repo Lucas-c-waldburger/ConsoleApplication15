@@ -158,6 +158,62 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const auto items = doc.CompleteAt(std::string("local v = a").size());
         CHECK_FALSE(HasItem(items, "alpha"));
     }
+
+    SECTION("implicit global from assignment is suggested and not reported")
+    {
+        const std::string src = "counter = 1\nlocal v = counter";
+        doc.Parse(src, types);
+
+        CHECK(doc.DiagnosticsIn(0, src.size()).empty());
+
+        const std::string partial = "counter = 1\nlocal v = c";
+        doc.Parse(partial, types);
+        CHECK(HasItem(doc.CompleteAt(partial.size()), "counter"));
+    }
+
+    SECTION("function declared later does not produce an unrecognized symbol warning")
+    {
+        const std::string src = "local function run()\n  helper()\nend\nfunction helper() end";
+        doc.Parse(src, types);
+
+        CHECK(doc.DiagnosticsIn(0, src.size()).empty());
+    }
+
+    SECTION("function name() declares an implicit global")
+    {
+        const std::string src = "function helper() end\nlocal v = he";
+        doc.Parse(src, types);
+
+        CHECK(HasItem(doc.CompleteAt(src.size()), "helper"));
+    }
+
+    SECTION("locals are suggested inside an unfinished function body")
+    {
+        const std::string src = "local iouter = 1\nfunction f(iparam)\n  local iinner = 2\n  local v = i";
+        doc.Parse(src, types);
+
+        const auto items = doc.CompleteAt(src.size());
+        CHECK(HasItem(items, "iinner"));
+        CHECK(HasItem(items, "iouter"));
+        CHECK(HasItem(items, "iparam"));
+    }
+
+    SECTION("member completion works inside an unfinished block")
+    {
+        const std::string src = "local e: DocEntity = nil\nfunction f()\n  e.";
+        doc.Parse(src, types);
+
+        const auto items = doc.CompleteAt(src.size());
+        CHECK(HasItem(items, "health"));
+    }
+
+    SECTION("unknown names are still reported")
+    {
+        const std::string src = "local v = missing";
+        doc.Parse(src, types);
+
+        CHECK(doc.DiagnosticsIn(0, src.size()).size() == 1);
+    }
 }
 
 #endif

@@ -194,6 +194,18 @@ public:
         {
             Erase(node.GetSourceLocation());
         }
+        else if (type == NodeName::kParameters)
+        {
+            // only reached for incomplete functions (error recovery); complete ones are handled by VisitFunctionBody
+            for (const auto& p : node.GatherNamedChildren())
+            {
+                const auto pType = p.GetType();
+                if (pType == NodeName::kTypedIdentifier || pType == NodeName::kIdentifier)
+                {
+                    DeclareTyped(p, SymbolKind::Parameter, node.GetEndPos());
+                }
+            }
+        }
         else if (type == NodeName::kFunctionDeclaration)
         {
             VisitFunctionDeclaration(node);
