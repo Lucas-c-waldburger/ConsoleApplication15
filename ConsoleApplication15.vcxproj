@@ -305,6 +305,10 @@
     </ClCompile>
     <ClCompile Include="test\catch\systems\SpriteAnimationSystemTests.cpp" />
     <ClCompile Include="test\catch\systems\UserSystemSchedulerTests.cpp" />
+    <ClCompile Include="test\catch\ui\LuaBinderTests.cpp" />
+    <ClCompile Include="test\catch\ui\LuaChainTests.cpp" />
+    <ClCompile Include="test\catch\ui\LuaDocumentTests.cpp" />
+    <ClCompile Include="test\catch\ui\LuaResolverTests.cpp" />
     <ClCompile Include="test\catch\ui\LuaSourceParsingTests.cpp" />
     <ClCompile Include="test\catch\ui\LuaSymbolParsingTests.cpp" />
     <ClCompile Include="test\demo\audio_lounge\AudioLounge.cpp" />
@@ -373,10 +377,11 @@
     <ClCompile Include="test\ui\InspectorEntityPanel.cpp" />
     <ClCompile Include="test\ui\InspectorEventPanel.cpp" />
     <ClCompile Include="test\ui\InspectorSystemPanel.cpp" />
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.cpp" />
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments2.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaBinder.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaChain.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaDocument.cpp" />
+    <ClCompile Include="test\ui\lua_text_editor\LuaResolver.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.cpp" />
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParser.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParseSignaturesTable.cpp" />
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentParseTableInfo.cpp" />
@@ -1021,9 +1026,10 @@
     <ClInclude Include="test\ui\InspectorComponentPanel.h" />
     <ClInclude Include="test\ui\lua_text_editor\CursorDive.h" />
     <ClInclude Include="test\ui\lua_text_editor\IDKey.h" />
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExipiriments2.h" />
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.h" />
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaBinder.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaChain.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaDocument.h" />
+    <ClInclude Include="test\ui\lua_text_editor\LuaResolver.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParser.h" />
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentParseSignaturesTable.h" />

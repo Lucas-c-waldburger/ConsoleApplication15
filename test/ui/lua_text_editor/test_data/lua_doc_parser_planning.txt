@@ -1,0 +1,45 @@
+I'm trying to create a data structure to use with my lua text editor gui. Ultimately, the data structure needs to provide the following functionality:
+
+"Given a byte offset of where the user's text cursor is in the displayed lua text document, give me the following information:
+  1.) The complete 'symbol' or 'symbols' the text cursor is on (e.x. cursor represented by '^' character -> 'e:getP^osition()' gives me the symbol(s) representing 'e:getPosition()')
+  2.) What the reflected-upon strong type(s) of that symbol or symbol(s) are (e.x. 'e:getPosition' tells me that 'e' is of type 'Entity', and ':getPosition' is a method on the Entity type that takes no arguments and returns the strong type 'SDL_FPoint')
+  3.) Any errors/warnings occuring with those symbols, due to things like not being able to recognize them from the earlier declared symbols/usertypes, etc.
+
+The intended usage of this information inside the text editor gui is as follows:
+  1.) Provide autocomplete popups for known symbols/methods/etc.
+  2.) squiggly underlines representing warnings or errors with accompanying text explaining the warning/error (e.x. 'unrecognized symbol', 'unknown method', 'type is not callable', etc.)
+  3.) Possibly more expected features of a text editor
+
+The context of where the design is currently:
+ I have been trying to implement both the data structure and the parsing/lexing logic. The general idea is that you take a TreeCursor (wrapper for tree_sitter TSCursor) positioned at the root and recurse through  
+the whole document, gathering things like symbols, references, scopes, functions, user tables, etc.), along with their byte positions, scope visibility, hinted/evaluated type, and the like.  I would like each symbol to
+have a list of references that tell me what that symbol's type is depending on where i am in the document, since lua is a dynamic typed language. By the end of the entire parsing/lexing, i want the data structure provided to me to 
+only include the data I need to accomplish  the intended usage I outlined previously.
+
+The problems:
+I have been struggling with properly organizing and categorizing all the information I'm gleaning from the document such that I can actually correctly do the intended type inference and everything else. The overall
+design is trying to be data-oriented and lean by leveraging strong-typed unique IDs ('StrongIndex') for the individual components of the document (Symbol, Reference, Function, Table, etc.). Every time I think I have the 
+design figured out, I discover a peculiarity with the lua language that makes me have to rethink everything. Ultimately, this is probably my 5th earnest attempt at writing this stuff, and I feel like I'm not making real progress).
+
+Some of the core available tools:
+ 1.) UserType strong types are provided by ParsedLuaUserTypeInfo, which logs information about all user types registered by the user using the sol2 library. These include things like 'typeId' (a uint32_t gleaned from TypeInfo<T>::hash32), 
+    for the user type, and data about the various fields registered to that usertype (methods, properties, etc.)
+2.) Node type name references (NodeName::...) to identify types of nodes while parsing
+3.) SourceLocation (the start and end byte of a symbol)
+4.) a modified lua 'grammer.js' that i'm using with tree_sitter that adds the node 'TypedIdentifier' to variable_declaration and parameter nodes. This pairs the name of the variable/parameter with a string of its type 
+ (the registered user type, or if native lua types, the text 'number', 'string', boolean', etc).
+
+Your job:
+1.) Review the pre-existing implementation found in 'LuaSourceDocumentExpiriments3.h/.cpp', and make sense of how I have been attempting to meet the design needs.
+2.) Decide what (if any) parts/approaches in the pre-existing logic should be retained.
+3.) Identify the core issues with the pre-existing design - the issues that result in it both not working correctly, as well as the issues which make it a cumbersome and confusing mess
+4.) Honor the somewhat 'larger' aspects of the scope of this parsing/lexing that I tried to implement. Don't overly scale down the scope to only meet the oulined requirements - This needs to eventually be more sophisticated
+4.) Outline a plan for redesigning the implementation to have it actually work as intended, be easier to understand and work with, and to have it serve the intended usage that I outlined previously
+
+Additional comments:
+1.) Review files like 'LuaSourceParserCommon.h', 'TreeNode.h/.cpp', 'TreeCursor.h/.cpp', 'StrongIndex.h', 'ParsedLuaUserTypeInfo.h', and anything else directly used inside the main files ('SourceSourceDocumentExpiriments3.h/.cpp").
+2.) Ignore much of what exists inside unrelated yet seemingly relevant files like 'LuaSourceParser.h/.cpp', 'LuaSourceDocumentSymbol1.h/.cpp', 'LuaSourceDocumentSymbol2.h/.cpp', etc. **Unless a file and its objects 
+are directly being used by 'LuaSourceDocumentExpiriments3', ignore it!** 
+4.) Getting strong types during the parsing/lexing relies entirely upon either user type names registered inside ParsedLuaUserTypeInfo and type hints on variable_declaration and parameter nodes as stated in the grammer.js
+5.) The current logic concerning "eraseSpans" on the ParseContext needs to be preserved - my grammer.js will parse type hints, as well as the explicit 'global' keyword, but that is not valid lua and will need to be stripped out before loading the script into sol.
+6.) The current implementation that i made will NOT compile as is. Think of it as merely a playground i was working in (hence the name 'LuaSourceDocumentExpiriments)

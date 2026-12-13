@@ -89,7 +89,7 @@ std::vector<TreeNode> TreeNode::GatherNamedChildren() const
 
     for (uint32_t i = 0; i < namedChildCount; ++i)
     {
-        children.push_back(TreeNode(ts_node_child(node, i), source));
+        children.push_back(TreeNode(ts_node_named_child(node, i), source));
     }
 
     return children;
