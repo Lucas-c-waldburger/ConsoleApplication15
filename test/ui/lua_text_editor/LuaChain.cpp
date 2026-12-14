@@ -50,7 +50,30 @@ bool LowerImpl(const TreeNode& node, Chain& chain)
         if (const auto args = node.GetChildField("arguments"))
         {
             last.argsSpan = args.GetSourceLocation();
-            last.argCount = args.GetNamedChildCount();
+            last.argSpans.clear();
+            last.argLiteralTypes.clear();
+
+            for (const auto& arg : args.GatherNamedChildren())
+            {
+                const auto argType = arg.GetType();
+                if (argType == "comment")
+                {
+                    continue;
+                }
+
+                uint32_t literal = kInvalidLuaTypeId;
+                if (argType == NodeName::kNumber) { literal = kNativeNumberLuaTypeId; }
+                else if (argType == NodeName::kString) { literal = kNativeStringLuaTypeId; }
+                else if (argType == NodeName::kTrue || argType == NodeName::kFalse)
+                {
+                    literal = kNativeBooleanLuaTypeId;
+                }
+
+                last.argSpans.push_back(arg.GetSourceLocation());
+                last.argLiteralTypes.push_back(literal);
+            }
+
+            last.argCount = last.argSpans.size();
         }
 
         return true;

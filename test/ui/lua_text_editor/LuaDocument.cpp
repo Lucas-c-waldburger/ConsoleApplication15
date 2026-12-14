@@ -89,21 +89,26 @@ TextChain ScanChainBefore(std::string_view src, size_t offset)
 
 } // unnamed
 
-void Document::Parse(std::string source, const ParsedLuaUserTypeInfo& userTypes)
+void Document::Clear()
 {
-    source_ = std::move(source);
-    userTypes_ = &userTypes;
-
-    parser_ = CreateUniqueTSParserPtr();
-    ts_parser_set_language(parser_.get(), tree_sitter_lua());
-    tree_ = CreateUniqueTSTreePtr(parser_.get(), nullptr, source_);
-
     bound_ = {};
     resolved_ = {};
     diagnostics_.clear();
     executable_.clear();
     syntaxErrors_ = false;
+}
 
+void Document::Parse(std::string source, const ParsedLuaUserTypeInfo& userTypes)
+{
+    Clear();
+
+    source_ = std::move(source);
+    userTypes_ = &userTypes;
+
+    parser_ = CreateUniqueTSParserPtr();
+    ts_parser_set_language(parser_.get(), tree_sitter_lua());
+
+    tree_ = CreateUniqueTSTreePtr(parser_.get(), nullptr, source_);
     if (!tree_)
     {
         return;
@@ -201,7 +206,7 @@ std::vector<const Diagnostic*> Document::DiagnosticsIn(size_t begin, size_t end)
     return result;
 }
 
-std::vector<CompletionItem> Document::CompleteAt(size_t byteOffset) const
+std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
 {
     std::vector<CompletionItem> items;
     if (!userTypes_)
@@ -251,6 +256,14 @@ std::vector<CompletionItem> Document::CompleteAt(size_t byteOffset) const
         {
             const bool isMethod = IsMemberKindMethodAccessed(kinds[m]);
             if ((text.accessor == ':') != isMethod || !startsWithTyped(names[m]))
+            {
+                continue;
+            }
+
+            // overloads are registered once per signature; list each name once
+            const bool duplicate = std::any_of(items.begin(), items.end(),
+                [&](const CompletionItem& i) { return i.name == names[m]; });
+            if (duplicate)
             {
                 continue;
             }

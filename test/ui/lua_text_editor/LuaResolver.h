@@ -49,12 +49,14 @@ struct MemberInfo
     bool found = false;
     LuaUsertypeMemberKind kind = LuaUsertypeMemberKind::Field;
     uint32_t resultTypeId = kInvalidLuaTypeId;
+    std::vector<std::vector<uint32_t>> signatures; // one entry per registration of this name (overloads)
 };
 
-// Looks up `name` on a registered usertype.
+// Looks up `name` on a registered usertype. Overloads are registered once per signature; the
+// kind and result type come from the first one and `signatures` holds all of them.
 MemberInfo FindMember(const ParsedLuaUserTypeInfo& userTypes, uint32_t typeId, std::string_view name);
 
-// Type produced by reading a member, optionally invoking it.
+// Type produced by reading a member, optionally invoking it to get return type.
 uint32_t MemberValueType(const MemberInfo& member, bool invoked);
 
 } // ui::lua

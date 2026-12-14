@@ -81,9 +81,11 @@ public:
 
     // Suggestions for the text before the cursor: after `x.` or `x:` the members of x's type,
     // otherwise the symbols visible at the offset and registered usertype names.
-    std::vector<CompletionItem> CompleteAt(size_t byteOffset) const;
+    std::vector<CompletionItem> CompletionsAt(size_t byteOffset) const;
 
 private:
+    void Clear();
+
     std::string source_;
     std::string executable_;
     bool syntaxErrors_ = false;

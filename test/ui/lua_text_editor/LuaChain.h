@@ -19,6 +19,8 @@ struct ChainLink
     bool dynamic = false;                           // bracket index that isn't a string literal (a[i])
     size_t argCount = 0;                            // valid when invoked
     SourceLocation argsSpan;                        // valid when invoked
+    std::vector<SourceLocation> argSpans;           // valid when invoked; one per argument
+    std::vector<uint32_t> argLiteralTypes;          // parallel to argSpans; kInvalidLuaTypeId unless a number/string/boolean literal
 };
 
 struct Chain

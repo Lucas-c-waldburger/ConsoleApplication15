@@ -31,6 +31,19 @@ struct func_traits_impl<Ret(Class::*)(Args...), void> : func_traits_impl<Ret(*)(
 template <typename Class, typename Ret, typename... Args>
 struct func_traits_impl<Ret(Class::*)(Args...) const, void> : func_traits_impl<Ret(*)(Args...)> {};
 
+// noexcept variants (distinct types since C++17)
+template <typename Ret, typename... Args>
+struct func_traits_impl<Ret(*)(Args...) noexcept, void> : func_traits_impl<Ret(*)(Args...)> {};
+
+template <typename Ret, typename...Args>
+struct func_traits_impl<Ret(Args...) noexcept, void> : func_traits_impl<Ret(*)(Args...)> {};
+
+template <typename Class, typename Ret, typename... Args>
+struct func_traits_impl<Ret(Class::*)(Args...) noexcept, void> : func_traits_impl<Ret(*)(Args...)> {};
+
+template <typename Class, typename Ret, typename... Args>
+struct func_traits_impl<Ret(Class::*)(Args...) const noexcept, void> : func_traits_impl<Ret(*)(Args...)> {};
+
 // std::function
 template <typename Ret, typename... Args>
 struct func_traits_impl<std::function<Ret(Args...)>, void> : func_traits_impl<Ret(*)(Args...)> {};

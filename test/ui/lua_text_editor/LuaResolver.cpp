@@ -240,7 +240,147 @@ private:
             }
         }
 
+        if (emit && link.invoked && callable &&
+            !(link.access == IndexExpressionType::Dot && IsMemberKindMethodAccessed(kind)) &&
+            !(link.access == IndexExpressionType::Method && kind == LuaUsertypeMemberKind::Constructor))
+        {
+            CheckArguments(link, member, *emit);
+        }
+
         out.typeId = MemberValueType(member, link.invoked);
+    }
+
+    // A parameter type we can compare against: a native Lua type or a registered usertype.
+    bool IsKnownParamType(uint32_t id) const
+    {
+        return id == kNativeNumberLuaTypeId || id == kNativeStringLuaTypeId ||
+               id == kNativeBooleanLuaTypeId || id == kNativeTableLuaTypeId ||
+               id == kNativeFunctionLuaTypeId || ut_.GetDataIndex(id).IsValid();
+    }
+
+    // Only definite mismatches are reported: unknown types and inheritance between
+    // registered usertypes (not tracked) are always treated as compatible.
+    bool ArgCompatible(uint32_t expected, uint32_t actual) const
+    {
+        if (expected == kInvalidLuaTypeId || actual == kInvalidLuaTypeId || expected == actual)
+        {
+            return true;
+        }
+
+        const auto isStringOrNumber = [](uint32_t t) {
+            return t == kNativeNumberLuaTypeId || t == kNativeStringLuaTypeId;
+        };
+        if (isStringOrNumber(expected) && isStringOrNumber(actual))
+        {
+            return true; // Lua coerces between them
+        }
+
+        return ut_.GetDataIndex(expected).IsValid() && ut_.GetDataIndex(actual).IsValid();
+    }
+
+    uint32_t ArgumentType(const ChainLink& link, size_t i) const
+    {
+        if (i < link.argLiteralTypes.size() && link.argLiteralTypes[i] != kInvalidLuaTypeId)
+        {
+            return link.argLiteralTypes[i];
+        }
+
+        if (i < link.argSpans.size())
+        {
+            for (size_t c = 0; c < b_.chains.size(); ++c)
+            {
+                const ChainID id{ static_cast<uint32_t>(c) };
+                if (b_.chains[id].chain.whole == link.argSpans[i])
+                {
+                    return ResolveChain(id, 1, nullptr).FinalType();
+                }
+            }
+        }
+
+        return kInvalidLuaTypeId;
+    }
+
+    void CheckArguments(const ChainLink& link, const MemberInfo& member, ResolveResult& out) const
+    {
+        if (member.signatures.empty())
+        {
+            return;
+        }
+
+        for (const auto& sig : member.signatures)
+        {
+            for (const auto id : sig)
+            {
+                if (!IsKnownParamType(id))
+                {
+                    return; // optional, variadic or otherwise opaque parameter: can't judge
+                }
+            }
+        }
+
+        std::vector<const std::vector<uint32_t>*> sameCount;
+        for (const auto& sig : member.signatures)
+        {
+            if (sig.size() == link.argCount)
+            {
+                sameCount.push_back(&sig);
+            }
+        }
+
+        if (sameCount.empty())
+        {
+            if (member.signatures.size() == 1)
+            {
+                Report(out, link.argsSpan, Severity::Error,
+                       std::format("'{}' expects {} argument(s) but got {}", link.name,
+                                   member.signatures.front().size(), link.argCount));
+            }
+            else
+            {
+                Report(out, link.argsSpan, Severity::Error,
+                       std::format("No overload of '{}' takes {} argument(s)", link.name,
+                                   link.argCount));
+            }
+            return;
+        }
+
+        std::vector<uint32_t> actual(link.argCount);
+        for (size_t i = 0; i < actual.size(); ++i)
+        {
+            actual[i] = ArgumentType(link, i);
+        }
+
+        size_t firstBad = 0;
+        for (const auto* sig : sameCount)
+        {
+            size_t bad = actual.size();
+            for (size_t i = 0; i < actual.size(); ++i)
+            {
+                if (!ArgCompatible((*sig)[i], actual[i]))
+                {
+                    bad = i;
+                    break;
+                }
+            }
+
+            if (bad == actual.size())
+            {
+                return; // this signature fits
+            }
+            if (sig == sameCount.front())
+            {
+                firstBad = bad;
+            }
+        }
+
+        const auto& expected = *sameCount.front();
+        if (firstBad < link.argSpans.size())
+        {
+            Report(out, link.argSpans[firstBad], Severity::Error,
+                   std::format("Argument {} of '{}' expects '{}' but got '{}'", firstBad + 1,
+                               link.name, TypeName(ut_, expected[firstBad]),
+                               TypeName(ut_, actual[firstBad])));
+        }
     }
 
     const BindResult& b_;
@@ -277,19 +417,29 @@ MemberInfo FindMember(const ParsedLuaUserTypeInfo& userTypes, uint32_t typeId, s
     }
 
     const auto& names = userTypes.GetUserTypeFieldNames(typeIdx);
-    const auto it = std::find(names.begin(), names.end(), name);
-    if (it == names.end())
-    {
-        return info;
-    }
-
-    const size_t m = static_cast<size_t>(it - names.begin());
     const auto& kinds = userTypes.GetUserTypeFieldMemberKinds(typeIdx);
     const auto& results = userTypes.GetUserTypeFieldResultTypeIds(typeIdx);
+    const auto& args = userTypes.GetUserTypeFieldArgumentTypeIds(typeIdx);
 
-    info.found = true;
-    info.kind = m < kinds.size() ? kinds[m] : LuaUsertypeMemberKind::Field;
-    info.resultTypeId = m < results.size() ? results[m] : kInvalidLuaTypeId;
+    for (size_t m = 0; m < names.size(); ++m)
+    {
+        if (names[m] != name)
+        {
+            continue;
+        }
+
+        if (!info.found)
+        {
+            info.found = true;
+            info.kind = m < kinds.size() ? kinds[m] : LuaUsertypeMemberKind::Field;
+            info.resultTypeId = m < results.size() ? results[m] : kInvalidLuaTypeId;
+        }
+
+        if (m < args.size())
+        {
+            info.signatures.push_back(args[m]);
+        }
+    }
 
     return info;
 }

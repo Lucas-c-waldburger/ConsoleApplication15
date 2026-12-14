@@ -72,7 +72,7 @@ TEST_CASE("Parsing UserTypes", "[script][k]")
 	const auto& fieldNames = userTypeInfo.GetAllUserTypeFieldNames()[dataIdx];
 	const auto& memberKinds = userTypeInfo.GetAllUserTypeFieldMemberKinds()[dataIdx];
 
-	REQUIRE(fieldNames.size() == 4); // metafunction skipped
+	REQUIRE(fieldNames.size() == 5); // metafunction skipped, set_string has two overloads
 	REQUIRE(fieldNames.size() == memberKinds.size());
 
 	using Kind = LuaUsertypeMemberKind;
@@ -88,6 +88,46 @@ TEST_CASE("Parsing UserTypes", "[script][k]")
 
 	CHECK(fieldNames[3] == "set_string");
 	CHECK(memberKinds[3] == Kind::Overload);
+
+	CHECK(fieldNames[4] == "set_string");
+	CHECK(memberKinds[4] == Kind::Overload);
+
+	const auto& argIds = userTypeInfo.GetAllUserTypeFieldArgumentTypeIds()[dataIdx];
+	CHECK(argIds[3].size() == 1); // (std::string), object skipped
+	CHECK(argIds[4].size() == 0); // (), object skipped
+}
+
+TEST_CASE("Parsing argument type ids skips object and this_state", "[script][k]")
+{
+	ParsedLuaUserTypeInfo info;
+
+	info.ParseUserTypeArgs<TestStructA>("TestStructA",
+		"setOther", [](TestStructA& self, const TestStructA& other, int n) { self.i = other.i + n; },
+		"withState", [](sol::this_state, TestStructA& self, float x) { self.f = x; },
+		"member", &TestStructA::Increment,
+		"memberOther", &TestStructA::operator==);
+
+	info.Commit();
+
+	const auto idx = info.GetDataIndex("TestStructA");
+	REQUIRE(idx.IsValid());
+
+	const auto& args = info.GetAllUserTypeFieldArgumentTypeIds()[idx];
+	REQUIRE(args.size() == 4);
+
+	// lambda: object skipped, class-typed second parameter kept
+	REQUIRE(args[0].size() == 2);
+	CHECK(args[0][0] == TypeInfo<TestStructA>::hash32);
+	CHECK(args[0][1] == kNativeNumberLuaTypeId);
+
+	// lambda: this_state and object skipped
+	REQUIRE(args[1].size() == 1);
+	CHECK(args[1][0] == kNativeNumberLuaTypeId);
+
+	// member function pointers never list the object
+	CHECK(args[2].empty());
+	REQUIRE(args[3].size() == 1);
+	CHECK(args[3][0] == TypeInfo<TestStructA>::hash32);
 }
 
 TEST_CASE("Parsing Enums", "[script][k]")
