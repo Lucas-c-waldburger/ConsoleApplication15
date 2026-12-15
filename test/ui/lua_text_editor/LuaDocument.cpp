@@ -206,15 +206,18 @@ std::vector<const Diagnostic*> Document::DiagnosticsIn(size_t begin, size_t end)
     return result;
 }
 
-std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
+Completions Document::CompletionsAt(size_t byteOffset) const
 {
-    std::vector<CompletionItem> items;
+    Completions result;
     if (!userTypes_)
     {
-        return items;
+        return result;
     }
 
     const auto text = ScanChainBefore(source_, byteOffset);
+
+	result.prefixStart = text.prefixStart;
+
     const std::string_view typed = std::string_view(source_).substr(
         text.prefixStart, std::min(byteOffset, source_.size()) - text.prefixStart);
 
@@ -245,7 +248,7 @@ std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
         const auto idx = userTypes_->GetDataIndex(type);
         if (!idx.IsValid())
         {
-            return items;
+            return result;
         }
 
         const auto& names = userTypes_->GetUserTypeFieldNames(idx);
@@ -261,7 +264,7 @@ std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
             }
 
             // overloads are registered once per signature; list each name once
-            const bool duplicate = std::any_of(items.begin(), items.end(),
+            const bool duplicate = std::any_of(result.items.begin(), result.items.end(),
                 [&](const CompletionItem& i) { return i.name == names[m]; });
             if (duplicate)
             {
@@ -271,16 +274,17 @@ std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
             CompletionItem item;
             item.name = names[m];
             item.kind = isMethod ? CompletionItem::Kind::Method : CompletionItem::Kind::Field;
-            item.typeName = TypeName(*userTypes_, m < results.size() ? results[m] : kInvalidLuaTypeId);
-            items.push_back(std::move(item));
+			item.typeId = m < results.size() ? results[m] : kInvalidLuaTypeId;
+            item.typeName = TypeName(*userTypes_, item.typeId);
+            result.items.push_back(std::move(item));
         }
 
-        return items;
+        return result;
     }
 
     if (text.accessor != 0)
     {
-        return items;
+        return result;
     }
 
     // plain identifier: visible symbols, innermost scope first, then usertype names
@@ -303,8 +307,9 @@ std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
             CompletionItem item;
             item.name = std::string{ sym.name };
             item.kind = ToCompletionKind(sym.kind);
-            item.typeName = TypeName(*userTypes_, TypeOfSymbolAt(bound_, *userTypes_, *it, byteOffset));
-            items.push_back(std::move(item));
+            item.typeId = TypeOfSymbolAt(bound_, *userTypes_, *it, byteOffset);
+            item.typeName = TypeName(*userTypes_, item.typeId);
+            result.items.push_back(std::move(item));
         }
     }
 
@@ -316,11 +321,11 @@ std::vector<CompletionItem> Document::CompletionsAt(size_t byteOffset) const
             item.name = name;
             item.kind = CompletionItem::Kind::UserType;
             item.typeName = name;
-            items.push_back(std::move(item));
+            result.items.push_back(std::move(item));
         }
     }
 
-    return items;
+    return result;
 }
 
 } // ui::lua

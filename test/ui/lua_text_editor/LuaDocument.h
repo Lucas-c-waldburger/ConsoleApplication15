@@ -38,8 +38,15 @@ struct CompletionItem
     };
 
     std::string name;
-    Kind kind = Kind::Local;
     std::string typeName;
+    Kind kind = Kind::Local;
+	uint32_t typeId = kInvalidLuaTypeId;
+};
+
+struct Completions
+{
+    std::vector<CompletionItem> items;
+    size_t prefixStart = 0;
 };
 
 // Parsed, bound and resolved view of one Lua source text.
@@ -81,7 +88,8 @@ public:
 
     // Suggestions for the text before the cursor: after `x.` or `x:` the members of x's type,
     // otherwise the symbols visible at the offset and registered usertype names.
-    std::vector<CompletionItem> CompletionsAt(size_t byteOffset) const;
+    //std::vector<CompletionItem> CompletionsAt(size_t byteOffset) const;
+    Completions CompletionsAt(size_t byteOffset) const;
 
 private:
     void Clear();
