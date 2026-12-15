@@ -77,7 +77,7 @@ TEST_CASE("LuaDocument overloads", "[ui][document]")
         const std::string src = "local e: DocEntity = nil\ne:";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         size_t healCount = 0;
         for (const auto& i : items)
         {
@@ -179,7 +179,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         doc.Parse(src, types);
 
         const size_t cursor = src.find("getPosition") + 3;
-        const auto info = doc.ChainAt(cursor);
+        const auto info = doc.ChainAt(cursor, types);
         REQUIRE(info);
 
         CHECK(info.linkIndex == 1);
@@ -187,7 +187,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         CHECK(info.parentTypeName == "DocEntity");
         CHECK(info.typeName == "DocPoint");
 
-        const auto headInfo = doc.ChainAt(src.rfind("e:"));
+        const auto headInfo = doc.ChainAt(src.rfind("e:"), types);
         REQUIRE(headInfo);
         CHECK(headInfo.linkIndex == 0);
         CHECK(headInfo.typeName == "DocEntity");
@@ -197,7 +197,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
     {
         const std::string src = "local a = 1";
         doc.Parse(src, types);
-        CHECK_FALSE(doc.ChainAt(0));
+        CHECK_FALSE(doc.ChainAt(0, types));
     }
 
     SECTION("diagnostics queries")
@@ -231,7 +231,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local e: DocEntity = nil\ne.";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         CHECK(HasItem(items, "pos"));
         CHECK(HasItem(items, "health"));
         CHECK_FALSE(HasItem(items, "getPosition"));
@@ -242,7 +242,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local e: DocEntity = nil\ne:get";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         CHECK(HasItem(items, "getPosition"));
         CHECK_FALSE(HasItem(items, "setHealth"));
         CHECK_FALSE(HasItem(items, "health"));
@@ -253,7 +253,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local e: DocEntity = nil\nlocal v = e.pos.";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         CHECK(HasItem(items, "x"));
         CHECK(HasItem(items, "y"));
     }
@@ -263,12 +263,12 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local alpha = 1\nlocal beta = 2\nlocal v = a";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         CHECK(HasItem(items, "alpha"));
         CHECK_FALSE(HasItem(items, "beta"));
 
         doc.Parse("local x = D", types);
-        const auto typeItems = doc.CompletionsAt(std::string("local x = D").size()).items;
+        const auto typeItems = doc.CompletionsAt(std::string("local x = D").size(), types).items;
         CHECK(HasItem(typeItems, "DocEntity"));
         CHECK(HasItem(typeItems, "DocPoint"));
     }
@@ -278,7 +278,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local v = a\nlocal alpha = 1";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(std::string("local v = a").size()).items;
+        const auto items = doc.CompletionsAt(std::string("local v = a").size(), types).items;
         CHECK_FALSE(HasItem(items, "alpha"));
     }
 
@@ -291,7 +291,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
 
         const std::string partial = "counter = 1\nlocal v = c";
         doc.Parse(partial, types);
-        CHECK(HasItem(doc.CompletionsAt(partial.size()).items, "counter"));
+        CHECK(HasItem(doc.CompletionsAt(partial.size(), types).items, "counter"));
     }
 
     SECTION("function declared later does not produce an unrecognized symbol warning")
@@ -307,7 +307,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "function helper() end\nlocal v = he";
         doc.Parse(src, types);
 
-        CHECK(HasItem(doc.CompletionsAt(src.size()).items, "helper"));
+        CHECK(HasItem(doc.CompletionsAt(src.size(), types).items, "helper"));
     }
 
     SECTION("locals are suggested inside an unfinished function body")
@@ -315,7 +315,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local iouter = 1\nfunction f(iparam)\n  local iinner = 2\n  local v = i";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         CHECK(HasItem(items, "iinner"));
         CHECK(HasItem(items, "iouter"));
         CHECK(HasItem(items, "iparam"));
@@ -326,7 +326,7 @@ TEST_CASE("LuaDocument", "[ui][document]")
         const std::string src = "local e: DocEntity = nil\nfunction f()\n  e.";
         doc.Parse(src, types);
 
-        const auto items = doc.CompletionsAt(src.size()).items;
+        const auto items = doc.CompletionsAt(src.size(), types).items;
         CHECK(HasItem(items, "health"));
     }
 

@@ -16,22 +16,25 @@ namespace {
 LuaTextEditor::LuaTextEditor()
 {
     textEditor_.SetLanguageDefinition(TextEditor::LanguageDefinition::Lua());
-	textEditor_.SetUserPalette<TextDecorationUtility::UserPaletteIndex>(TextDecorationUtility::kUserPalette);
+	textEditor_.SetUserPalette<TextDecorationUtility2::UserPaletteIndex>(
+        TextDecorationUtility2::kUserPalette);
 }
 
-Result<Void> LuaTextEditor::LoadScriptString(std::string source)
+Result<Void> LuaTextEditor::LoadScriptString(std::string source,
+                                             const ParsedLuaUserTypeInfo& userTypeInfo)
 {
     loadedFilepath_.clear();
     textEditor_.SetText(source);
-	parser_.Parse(std::move(source));
+	document_.Parse(std::move(source), userTypeInfo);
 
     return kVoid;
 }
 
-Result<Void> LuaTextEditor::LoadScriptFile(std::string filepath)
+Result<Void> LuaTextEditor::LoadScriptFile(std::string filepath, 
+                                           const ParsedLuaUserTypeInfo& userTypeInfo)
 {
     loadedFilepath_.clear();
-    parser_.Reset();
+    document_.Reset();
 
     std::ifstream file(filepath, std::ios::in | std::ios::binary | std::ios::ate);
 
@@ -54,7 +57,7 @@ Result<Void> LuaTextEditor::LoadScriptFile(std::string filepath)
     textEditor_.SetText(content);
 
     loadedFilepath_ = std::move(filepath);
-	parser_.Parse(std::move(content));
+	document_.Parse(std::move(content), userTypeInfo);
 
     return kVoid;
 }
@@ -104,13 +107,15 @@ void LuaTextEditor::Render(std::string_view title, const ImVec2& aSize, bool aBo
 void LuaTextEditor::Update(const ParsedLuaUserTypeInfo& userTypeInfo,
                            std::string_view title, const ImVec2& aSize, bool aBorder)
 {
-	LuaTextEditorResourceContext ctx{ textEditor_, parser_, userTypeInfo };
+	TextEditorResourceContext ctx{ textEditor_, document_, userTypeInfo };
 
     if (textEditor_.IsTextChanged())
     {
         auto newSource = textEditor_.GetText();
 
-        parser_.EditSource(std::move(newSource), userTypeInfo);
+        document_.Parse(std::move(newSource), userTypeInfo);
+
+        //parser_.EditSource(std::move(newSource), userTypeInfo);
     }
 
 	autoCompleteUtility_.Update(ctx);
@@ -147,7 +152,7 @@ void LuaTextEditor::Clear()
     textEditor_.SetAllKeysHandled(true);
     textEditor_.SetText("");
     loadedFilepath_.clear();
-    parser_.Reset();
+    document_.Clear();
 }
 
 //void LuaTextEditor::ResolveDocumentParseErrors()

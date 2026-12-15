@@ -30,13 +30,9 @@ public:
 		size_t selectedIndex = 0;
 	};
 
-	void Reset(const TextEditorResourceContext& ctx);
-
-	void UpdateForNewText(const TextEditorResourceContext& ctx);
-	void UpdateForNewCursorPos(const TextEditorResourceContext& ctx);
-
+	void Reset(TextEditor& textEditor);
+	void Update(const TextEditorResourceContext& ctx);
 	bool Draw(const TextEditorResourceContext& ctx);
-
 	void Cleanup(const TextEditorResourceContext& ctx);
 
 private:
@@ -46,12 +42,14 @@ private:
 		GhostTextCommitted = 1 << 1
 	};
 
+	void UpdateForNewText(const TextEditorResourceContext& ctx);
+	void UpdateForNewCursorPos(const TextEditorResourceContext& ctx);
+
 	bool SetGhostTextFromCurrentSelection(const TextEditorResourceContext& ctx);
 	void OverrideTextEditorKeyInputs(const TextEditorResourceContext& ctx);
 
 	FillOptionsPopup fillOptionsPopup_;
 	SourceLocation completionArea_;
-	size_t lastCursorOffset_ = 0;
 	uint8_t stateFlags_ = 0;
 };
 

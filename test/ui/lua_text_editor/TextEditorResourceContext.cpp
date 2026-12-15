@@ -2,6 +2,7 @@
 
 #if IMGUI_ENABLED
 #include "TSEditorBridge.h"
+#include "../../scripting/ParsedLuaUserTypeInfo.h"
 
 namespace ui {
 

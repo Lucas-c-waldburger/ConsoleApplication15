@@ -3,7 +3,9 @@
 
 #if IMGUI_ENABLED
 #include "LuaDocument.h"
-#include "LuaTextEditor.h"
+#include "../../deps/ImGuiColorTextEdit/TextEditor.h"
+
+class ParsedLuaUserTypeInfo;
 
 namespace ui {
 

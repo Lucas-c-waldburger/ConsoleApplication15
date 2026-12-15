@@ -439,7 +439,8 @@ void AssetPreviewViewerChild::DrawScriptAssetPreview(ResourceContext& ctx, Scrip
 
 				auto& content = ctx.inProgressScriptStorage.contents[it->second];
 
-				auto loadResult = scriptEditorDisplay_.textEditor.LoadScriptString(content);
+				auto loadResult = scriptEditorDisplay_.textEditor.LoadScriptString(
+					content, ctx.userTypeInfo);
 				if (!loadResult.Success())
 				{
 					LOG_ERROR(loadResult.GetError());
@@ -456,7 +457,8 @@ void AssetPreviewViewerChild::DrawScriptAssetPreview(ResourceContext& ctx, Scrip
 				return;
 			}
 
-			auto loadResult = scriptEditorDisplay_.textEditor.LoadScriptFile(*fpOp);
+			auto loadResult = scriptEditorDisplay_.textEditor.LoadScriptFile(
+				*fpOp, ctx.userTypeInfo);
 			if (!loadResult.Success())
 			{
 				LOG_ERROR(loadResult.GetError());
@@ -542,10 +544,10 @@ void AssetPreviewViewerChild::DrawScriptAssetPreview(ResourceContext& ctx, Scrip
 		scriptEditorDisplay_.textEditor.SetReadOnly(true);
 	}
 
-	if (ImGui::Button("Print Syntax Tree"))
-	{
-		scriptEditorDisplay_.textEditor.GetParser().PrintSyntaxTree();
-	}
+	//if (ImGui::Button("Print Syntax Tree"))
+	//{
+	//	scriptEditorDisplay_.textEditor.GetParser().PrintSyntaxTree();
+	//}
 
 	if (ImGui::Button("Insert Ghost Text"))
 	{

@@ -64,10 +64,12 @@ public:
     // Re-parses from scratch. `userTypes` must outlive the document.
     void Parse(std::string source, const ParsedLuaUserTypeInfo& userTypes);
 
+    void Reset();
+
     const std::string& Source() const noexcept { return source_; }
 
     // Valid Lua with type hints and `global` removed; same size and layout as Source().
-    const std::string& ExecutableSource() const noexcept { return executable_; }
+    std::string ExecutableSource() const noexcept { return executable_; }
 
     bool HasSyntaxErrors() const noexcept { return syntaxErrors_; }
 
@@ -78,7 +80,7 @@ public:
     const std::vector<Diagnostic>& Diagnostics() const noexcept { return diagnostics_; }
 
     // The access chain containing the byte offset, with types for the link under it.
-    ChainInfo ChainAt(size_t byteOffset) const;
+    ChainInfo ChainAt(size_t byteOffset, const ParsedLuaUserTypeInfo& userTypes) const;
 
     // Diagnostics whose span contains the offset.
     std::vector<const Diagnostic*> DiagnosticsAt(size_t byteOffset) const;
@@ -89,16 +91,14 @@ public:
     // Suggestions for the text before the cursor: after `x.` or `x:` the members of x's type,
     // otherwise the symbols visible at the offset and registered usertype names.
     //std::vector<CompletionItem> CompletionsAt(size_t byteOffset) const;
-    Completions CompletionsAt(size_t byteOffset) const;
+    Completions CompletionsAt(size_t byteOffset, const ParsedLuaUserTypeInfo& userTypes) const;
 
-private:
     void Clear();
 
+private:
     std::string source_;
     std::string executable_;
     bool syntaxErrors_ = false;
-
-    const ParsedLuaUserTypeInfo* userTypes_ = nullptr;
 
     UniqueTSParserPtr parser_;
     UniqueTSTreePtr tree_;

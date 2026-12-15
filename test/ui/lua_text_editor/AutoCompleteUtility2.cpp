@@ -103,9 +103,21 @@ void FillOptionsPopup::Clear()
 
 /** @defgroup AutoCompleteUtility @{ */
 
+void AutoCompleteUtility2::Update(const TextEditorResourceContext& ctx)
+{
+	if (ctx.textEditor.IsTextChanged())
+	{
+		UpdateForNewText(ctx);
+	}
+	else if (ctx.textEditor.IsCursorPositionChanged())
+	{
+		UpdateForNewCursorPos(ctx);
+	}
+}
+
 void AutoCompleteUtility2::UpdateForNewText(const TextEditorResourceContext& ctx)
 {
-	Reset(ctx);
+	Reset(ctx.textEditor);
 
 	auto newOptions = ctx.document.CompletionsAt(ctx.cursor.byteOffset);
 	if (newOptions.items.empty())
@@ -133,7 +145,7 @@ void AutoCompleteUtility2::UpdateForNewCursorPos(const TextEditorResourceContext
 
 		if (!completionArea_.Contains(ctx.cursor.byteOffset))
 		{
-			Reset(ctx);
+			Reset(ctx.textEditor);
 		}
 	}
 
@@ -155,7 +167,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	}
 	if (!fillOptionsPopup_.IsPopupInsideWindowBounds(ctx))
 	{
-		Reset(ctx);
+		Reset(ctx.textEditor);
 
 		return false;
 	}
@@ -221,7 +233,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 			ctx.textEditor.CommitGhostText();
 		}
 
-		Reset(ctx);
+		Reset(ctx.textEditor);
 
 		stateFlags_ |= StateFlags::GhostTextCommitted;
 
@@ -231,7 +243,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
 		ImGui::IsKeyPressed(ImGuiKey_Escape))
 	{
-		Reset(ctx);
+		Reset(ctx.textEditor);
 
 		return true;
 	}
@@ -257,9 +269,9 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	return false;
 }
 
-void AutoCompleteUtility2::Reset(const TextEditorResourceContext& ctx)
+void AutoCompleteUtility2::Reset(TextEditor& textEditor)
 {
-	ctx.textEditor.ClearGhostText();
+	textEditor.ClearGhostText();
 	fillOptionsPopup_.Clear();
 	completionArea_ = {};
 }

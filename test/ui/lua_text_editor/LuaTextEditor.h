@@ -5,9 +5,13 @@
 #include "../../deps/ImGuiColorTextEdit/TextEditor.h"
 #include "../../core/Result.h"
 #include "../../core/commonObjects.h"
-#include "LuaSourceParser.h"
-#include "AutoCompleteUtility.h"
-#include "TextDecorationUtility.h"
+//#include "LuaSourceParser.h"
+//#include "AutoCompleteUtility.h"
+//#include "TextDecorationUtility.h"
+
+#include "LuaDocument.h"
+#include "AutoCompleteUtility2.h"
+#include "TextDecorationUtility2.h"
 
 class ParsedLuaUserTypeInfo;
 
@@ -23,9 +27,9 @@ public:
 	LuaTextEditor(LuaTextEditor&&) noexcept = default;
 	LuaTextEditor& operator=(LuaTextEditor&&) noexcept = default;
 
-	Result<Void> LoadScriptString(std::string source);
+	Result<Void> LoadScriptString(std::string source, const ParsedLuaUserTypeInfo& userTypeInfo);
 
-	Result<Void> LoadScriptFile(std::string filepath);
+	Result<Void> LoadScriptFile(std::string filepath, const ParsedLuaUserTypeInfo& userTypeInfo);
 
 	Result<Void> SaveScriptFile(std::string_view destPath = "");
 
@@ -44,15 +48,16 @@ public:
 
 	std::string GetText() const { return textEditor_.GetText(); }
 
-	LuaSourceParser& GetParser() noexcept { return parser_; }
+	//LuaSourceParser& GetParser() noexcept { return parser_; }
 	TextEditor& GetTextEditor() noexcept { return textEditor_; }
 
 private:
 	TextEditor textEditor_;
-	LuaSourceParser parser_;
+	//LuaSourceParser parser_;
+	lua::Document document_;
 	std::string loadedFilepath_;
-	AutoCompleteUtility autoCompleteUtility_;
-	TextDecorationUtility textDecorationUtility_;
+	AutoCompleteUtility2 autoCompleteUtility_;
+	TextDecorationUtility2 textDecorationUtility_;
 };
 
 

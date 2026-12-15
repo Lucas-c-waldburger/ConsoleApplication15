@@ -29,6 +29,7 @@ public:
 		const AssetViewerIcons& icons;
 		const GuiTextureConverter& loadTargetConverter;
 		const GuiTextureConverter& uiTexturesConverter;
+		const ParsedLuaUserTypeInfo& userTypeInfo;
 		InProgressScriptStorage& inProgressScriptStorage;
 	};
 

@@ -38,7 +38,7 @@ void TextDecorationUtility2::UpdateForNoChange(const TextEditorResourceContext& 
 
 void TextDecorationUtility2::UpdateForNewText(const TextEditorResourceContext& ctx)
 {
-	Reset(ctx);
+	Reset(ctx.textEditor);
 	DrawDocumentDiagnosticDecorations(ctx);
 }
 
@@ -75,11 +75,11 @@ void TextDecorationUtility2::Update(const TextEditorResourceContext& ctx)
 	}
 }
 
-void TextDecorationUtility2::Reset(const TextEditorResourceContext& ctx)
+void TextDecorationUtility2::Reset(TextEditor& textEditor)
 {
-	ctx.textEditor.ClearTextDecorations();
-	ctx.textEditor.ClearTextTooltips();
-	ctx.textEditor.ClearTextColorRanges();
+	textEditor.ClearTextDecorations();
+	textEditor.ClearTextTooltips();
+	textEditor.ClearTextColorRanges();
 	pendingDiagnostic_ = {};
 }
 

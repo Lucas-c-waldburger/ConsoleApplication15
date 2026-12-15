@@ -103,7 +103,6 @@ void Document::Parse(std::string source, const ParsedLuaUserTypeInfo& userTypes)
     Clear();
 
     source_ = std::move(source);
-    userTypes_ = &userTypes;
 
     parser_ = CreateUniqueTSParserPtr();
     ts_parser_set_language(parser_.get(), tree_sitter_lua());
@@ -127,7 +126,7 @@ void Document::Parse(std::string source, const ParsedLuaUserTypeInfo& userTypes)
                      [](const Diagnostic& a, const Diagnostic& b) { return a.span.start < b.span.start; });
 }
 
-ChainInfo Document::ChainAt(size_t byteOffset) const
+ChainInfo Document::ChainAt(size_t byteOffset, const ParsedLuaUserTypeInfo& userTypes) const
 {
     ChainInfo info;
 
@@ -161,8 +160,8 @@ ChainInfo Document::ChainAt(size_t byteOffset) const
     if (info.linkIndex >= 0 && static_cast<size_t>(info.linkIndex) < info.resolved->links.size())
     {
         const auto& link = info.resolved->links[info.linkIndex];
-        info.typeName = TypeName(*userTypes_, link.typeId);
-        info.parentTypeName = link.isMember ? TypeName(*userTypes_, link.parentTypeId) : std::string{};
+        info.typeName = TypeName(userTypes, link.typeId);
+        info.parentTypeName = link.isMember ? TypeName(userTypes, link.parentTypeId) : std::string{};
     }
 
     return info;
@@ -206,13 +205,9 @@ std::vector<const Diagnostic*> Document::DiagnosticsIn(size_t begin, size_t end)
     return result;
 }
 
-Completions Document::CompletionsAt(size_t byteOffset) const
+Completions Document::CompletionsAt(size_t byteOffset, const ParsedLuaUserTypeInfo& userTypes) const
 {
     Completions result;
-    if (!userTypes_)
-    {
-        return result;
-    }
 
     const auto text = ScanChainBefore(source_, byteOffset);
 
@@ -233,27 +228,27 @@ Completions Document::CompletionsAt(size_t byteOffset) const
         const auto head = bound_.FindVisibleSymbol(text.names.front(), scope, text.prefixStart);
         if (head)
         {
-            type = TypeOfSymbolAt(bound_, *userTypes_, head, text.prefixStart);
+            type = TypeOfSymbolAt(bound_, userTypes, head, text.prefixStart);
         }
-        else if (const auto idx = userTypes_->GetDataIndex(text.names.front()); idx.IsValid())
+        else if (const auto idx = userTypes.GetDataIndex(text.names.front()); idx.IsValid())
         {
-            type = userTypes_->GetUserTypeId(idx);
+            type = userTypes.GetUserTypeId(idx);
         }
 
         for (size_t i = 1; i < text.names.size() && type != kInvalidLuaTypeId; ++i)
         {
-            type = MemberValueType(FindMember(*userTypes_, type, text.names[i]), false);
+            type = MemberValueType(FindMember(userTypes, type, text.names[i]), false);
         }
 
-        const auto idx = userTypes_->GetDataIndex(type);
+        const auto idx = userTypes.GetDataIndex(type);
         if (!idx.IsValid())
         {
             return result;
         }
 
-        const auto& names = userTypes_->GetUserTypeFieldNames(idx);
-        const auto& kinds = userTypes_->GetUserTypeFieldMemberKinds(idx);
-        const auto& results = userTypes_->GetUserTypeFieldResultTypeIds(idx);
+        const auto& names = userTypes.GetUserTypeFieldNames(idx);
+        const auto& kinds = userTypes.GetUserTypeFieldMemberKinds(idx);
+        const auto& results = userTypes.GetUserTypeFieldResultTypeIds(idx);
 
         for (size_t m = 0; m < names.size() && m < kinds.size(); ++m)
         {
@@ -275,7 +270,7 @@ Completions Document::CompletionsAt(size_t byteOffset) const
             item.name = names[m];
             item.kind = isMethod ? CompletionItem::Kind::Method : CompletionItem::Kind::Field;
 			item.typeId = m < results.size() ? results[m] : kInvalidLuaTypeId;
-            item.typeName = TypeName(*userTypes_, item.typeId);
+            item.typeName = TypeName(userTypes, item.typeId);
             result.items.push_back(std::move(item));
         }
 
@@ -307,13 +302,13 @@ Completions Document::CompletionsAt(size_t byteOffset) const
             CompletionItem item;
             item.name = std::string{ sym.name };
             item.kind = ToCompletionKind(sym.kind);
-            item.typeId = TypeOfSymbolAt(bound_, *userTypes_, *it, byteOffset);
-            item.typeName = TypeName(*userTypes_, item.typeId);
+            item.typeId = TypeOfSymbolAt(bound_, userTypes, *it, byteOffset);
+            item.typeName = TypeName(userTypes, item.typeId);
             result.items.push_back(std::move(item));
         }
     }
 
-    for (const auto& name : userTypes_->GetAllUserTypeNames())
+    for (const auto& name : userTypes.GetAllUserTypeNames())
     {
         if (startsWithTyped(name))
         {

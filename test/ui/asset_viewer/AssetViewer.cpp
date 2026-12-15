@@ -142,6 +142,8 @@ bool AssetViewer::Draw(SceneFixture& fixture)
 
 	openGridTabTypeRecord.now = assetGridViewer_.GetOpenAssetTabType();
 
+	assert(fixture.IsSystemRegistered<ScriptSystem>());
+
 	AssetPreviewViewerChild::ResourceContext previewCtx{
 		.spriteSelection = assetGridViewer_.GetSpriteSelection(),
 		.audioSelection = assetGridViewer_.GetAudioSelection(),
@@ -150,6 +152,7 @@ bool AssetViewer::Draw(SceneFixture& fixture)
 		.icons = icons_,
 		.loadTargetConverter = loadTargetConverter,
 		.uiTexturesConverter = uiTexturesConverter,
+		.userTypeInfo = fixture.GetSystem<ScriptSystem>().GetState().GetLuaUserTypeInfo(),
 		.inProgressScriptStorage = inProgressScriptStorage_
 	};
 

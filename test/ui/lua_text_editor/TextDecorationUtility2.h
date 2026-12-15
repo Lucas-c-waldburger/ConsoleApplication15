@@ -9,9 +9,23 @@ namespace ui {
 class TextDecorationUtility2
 {
 public:
+	static constexpr TextEditor::Palette kUserPalette{
+		IM_COL32(220, 220, 154, 255), // Function
+		IM_COL32(241, 241, 241, 255), // Property
+		IM_COL32(156, 220, 254, 255), // Variable
+		IM_COL32(62, 144, 214, 255), // Local
+	};
+
+	enum class UserPaletteIndex : uint8_t
+	{
+		Function = 0,
+		Property = 1,
+		Variable = 2,
+		Local = 3
+	};
 
 	void Update(const TextEditorResourceContext& ctx);
-	void Reset(const TextEditorResourceContext& ctx);
+	void Reset(TextEditor& textEditor);
 
 private:
 	struct PendingDiagnostic
