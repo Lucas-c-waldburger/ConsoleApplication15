@@ -30,7 +30,7 @@ public:
 		size_t selectedIndex = 0;
 	};
 
-	void Clear(const TextEditorResourceContext& ctx);
+	void Reset(const TextEditorResourceContext& ctx);
 
 	void UpdateForNewText(const TextEditorResourceContext& ctx);
 	void UpdateForNewCursorPos(const TextEditorResourceContext& ctx);

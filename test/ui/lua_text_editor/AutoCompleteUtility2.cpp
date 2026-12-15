@@ -105,7 +105,7 @@ void FillOptionsPopup::Clear()
 
 void AutoCompleteUtility2::UpdateForNewText(const TextEditorResourceContext& ctx)
 {
-	Clear(ctx);
+	Reset(ctx);
 
 	auto newOptions = ctx.document.CompletionsAt(ctx.cursor.byteOffset);
 	if (newOptions.items.empty())
@@ -133,7 +133,7 @@ void AutoCompleteUtility2::UpdateForNewCursorPos(const TextEditorResourceContext
 
 		if (!completionArea_.Contains(ctx.cursor.byteOffset))
 		{
-			Clear(ctx);
+			Reset(ctx);
 		}
 	}
 
@@ -155,7 +155,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	}
 	if (!fillOptionsPopup_.IsPopupInsideWindowBounds(ctx))
 	{
-		Clear(ctx);
+		Reset(ctx);
 
 		return false;
 	}
@@ -221,7 +221,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 			ctx.textEditor.CommitGhostText();
 		}
 
-		Clear(ctx);
+		Reset(ctx);
 
 		stateFlags_ |= StateFlags::GhostTextCommitted;
 
@@ -231,7 +231,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
 		ImGui::IsKeyPressed(ImGuiKey_Escape))
 	{
-		Clear(ctx);
+		Reset(ctx);
 
 		return true;
 	}
@@ -257,7 +257,7 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	return false;
 }
 
-void AutoCompleteUtility2::Clear(const TextEditorResourceContext& ctx)
+void AutoCompleteUtility2::Reset(const TextEditorResourceContext& ctx)
 {
 	ctx.textEditor.ClearGhostText();
 	fillOptionsPopup_.Clear();

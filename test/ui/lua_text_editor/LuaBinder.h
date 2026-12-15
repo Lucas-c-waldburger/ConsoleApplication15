@@ -88,6 +88,8 @@ struct Diagnostic
     SourceLocation span;
     Severity severity = Severity::Error;
     std::string message;
+
+    bool operator==(const Diagnostic&) const noexcept = default;
 };
 
 struct BindResult
