@@ -135,8 +135,47 @@ public:
         }
     }
 
+    void CheckMemberAssignments(ResolveResult& out) const
+    {
+        for (const auto& ma : b_.memberAssignments)
+        {
+            if (ma.target.value >= out.chains.size())
+            {
+                continue;
+            }
+
+            const auto& rc = out.chains[ma.target];
+            if (rc.links.empty())
+            {
+                continue;
+            }
+
+            const auto& last = rc.links.back();
+            if (!last.isMember || IsMemberKindCallable(last.memberKind) ||
+                last.typeId == kInvalidLuaTypeId)
+            {
+                continue;
+            }
+
+            const auto assigned = SourceType(ma.value, 0);
+            if (assigned == kInvalidLuaTypeId || assigned == last.typeId)
+            {
+                continue;
+            }
+            if (ut_.GetDataIndex(assigned).IsValid() && ut_.GetDataIndex(last.typeId).IsValid())
+            {
+                continue; // inheritance isn't tracked
+            }
+
+            const auto& link = b_.chains[ma.target].chain.links.back();
+            Report(out, ma.value.span, Severity::Error,
+                   std::format("Cannot assign '{}' to '{}' of type '{}'",
+                               TypeName(ut_, assigned), link.name, TypeName(ut_, last.typeId)));
+        }
+    }
+
 private:
-    // Globals are looked up at run time, so a use inside a function may precede the assignment.
+    // Globals are looked up
     bool IsGlobalDeclaredAnywhere(std::string_view name) const
     {
         for (const auto& sym : b_.symbols)
@@ -477,6 +516,7 @@ ResolveResult Resolve(const BindResult& bound, const ParsedLuaUserTypeInfo& user
     }
 
     resolver.CheckHints(result);
+    resolver.CheckMemberAssignments(result);
 
     std::stable_sort(result.diagnostics.begin(), result.diagnostics.end(),
                      [](const Diagnostic& a, const Diagnostic& b) { 

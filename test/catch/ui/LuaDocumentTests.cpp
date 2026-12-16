@@ -273,6 +273,23 @@ TEST_CASE("LuaDocument", "[ui][document]")
         CHECK(HasItem(typeItems, "DocPoint"));
     }
 
+    SECTION("plain completion needs at least one typed character")
+    {
+        const std::string src = "local alpha = 1\n";
+        doc.Parse(src, types);
+
+        CHECK(doc.CompletionsAt(src.size(), types).items.empty());
+
+        const std::string withSpace = "local alpha = 1\nlocal v = ";
+        doc.Parse(withSpace, types);
+        CHECK(doc.CompletionsAt(withSpace.size(), types).items.empty());
+
+        // member completion is unaffected: `e.` lists members before anything is typed
+        const std::string member = "local e: DocEntity = nil\ne.";
+        doc.Parse(member, types);
+        CHECK_FALSE(doc.CompletionsAt(member.size(), types).items.empty());
+    }
+
     SECTION("symbols declared later are not suggested")
     {
         const std::string src = "local v = a\nlocal alpha = 1";

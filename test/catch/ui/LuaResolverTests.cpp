@@ -159,6 +159,13 @@ TEST_CASE("LuaResolver", "[ui][resolver]")
         CHECK(HasDiagnostic(doc->resolved, "Cannot assign 'string' to 'n' declared as 'number'"));
     }
 
+    SECTION("member assignment type mismatch")
+    {
+        auto doc = ResolveSource("local p: ResPoint = nil\np.x = \"hello\"\np.y = 5\np.x = nil\np.y = foo()", types);
+        CHECK(HasDiagnostic(doc->resolved, "Cannot assign 'string' to 'x' of type 'number'"));
+        CHECK(doc->resolved.diagnostics.size() == 1);
+    }
+
     SECTION("nil and unresolved values never conflict with a hint")
     {
         auto doc = ResolveSource("local n: number = nil\nlocal m: number = something()", types);

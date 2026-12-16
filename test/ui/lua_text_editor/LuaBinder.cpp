@@ -462,6 +462,12 @@ public:
                         out_.symbols[head].assignments.push_back(MakeTypeSource(values[index], end));
                     }
                 }
+                else if (bc.chain.links.size() > 1 && !bc.chain.links.back().invoked &&
+                         bc.chain.whole == target.GetSourceLocation() && index < values.size())
+                {
+                    const ChainID targetId{ static_cast<uint32_t>(out_.chains.size() - 1) };
+                    out_.memberAssignments.push_back({ targetId, MakeTypeSource(values[index], end) });
+                }
             }
             ++index;
         }

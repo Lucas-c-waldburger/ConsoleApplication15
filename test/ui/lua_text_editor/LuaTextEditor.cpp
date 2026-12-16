@@ -34,7 +34,7 @@ Result<Void> LuaTextEditor::LoadScriptFile(std::string filepath,
                                            const ParsedLuaUserTypeInfo& userTypeInfo)
 {
     loadedFilepath_.clear();
-    document_.Reset();
+    document_.Clear();
 
     std::ifstream file(filepath, std::ios::in | std::ios::binary | std::ios::ate);
 
@@ -107,16 +107,12 @@ void LuaTextEditor::Render(std::string_view title, const ImVec2& aSize, bool aBo
 void LuaTextEditor::Update(const ParsedLuaUserTypeInfo& userTypeInfo,
                            std::string_view title, const ImVec2& aSize, bool aBorder)
 {
-	TextEditorResourceContext ctx{ textEditor_, document_, userTypeInfo };
-
     if (textEditor_.IsTextChanged())
     {
-        auto newSource = textEditor_.GetText();
-
-        document_.Parse(std::move(newSource), userTypeInfo);
-
-        //parser_.EditSource(std::move(newSource), userTypeInfo);
+        document_.Parse(textEditor_.GetText(), userTypeInfo);
     }
+
+    TextEditorResourceContext ctx{ textEditor_, document_, userTypeInfo };
 
 	autoCompleteUtility_.Update(ctx);
 	textDecorationUtility_.Update(ctx);

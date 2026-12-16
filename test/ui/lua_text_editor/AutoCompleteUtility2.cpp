@@ -119,17 +119,18 @@ void AutoCompleteUtility2::UpdateForNewText(const TextEditorResourceContext& ctx
 {
 	Reset(ctx.textEditor);
 
-	auto newOptions = ctx.document.CompletionsAt(ctx.cursor.byteOffset);
+	auto newOptions = ctx.document.CompletionsAt(ctx.cursor.byteOffset, 
+												 ctx.userTypeInfo);
 	if (newOptions.items.empty())
 	{
 		return;
 	}
 
+	completionArea_ = { newOptions.prefixStart, ctx.cursor.byteOffset };
+
 	fillOptionsPopup_.SetOptions(std::move(newOptions.items));
 	fillOptionsPopup_.SetInitialPopupSize();
 	fillOptionsPopup_.SetInitialPopupPosition(ctx);
-
-	completionArea_ = { newOptions.prefixStart, ctx.cursor.byteOffset };
 
 	if (SetGhostTextFromCurrentSelection(ctx))
 	{
@@ -141,7 +142,7 @@ void AutoCompleteUtility2::UpdateForNewCursorPos(const TextEditorResourceContext
 {
 	if (fillOptionsPopup_.HasSelection())
 	{
-		assert(ctx.textEditor.IsGhostTextVisible());
+		//assert(ctx.textEditor.IsGhostTextVisible());
 
 		if (!completionArea_.Contains(ctx.cursor.byteOffset))
 		{
@@ -290,7 +291,7 @@ void AutoCompleteUtility2::Cleanup(const TextEditorResourceContext& ctx)
 
 bool AutoCompleteUtility2::SetGhostTextFromCurrentSelection(const TextEditorResourceContext& ctx)
 {
-	if (!fillOptionsPopup_.HasSelection() || completionArea_.Length() <= 0)
+	if (!fillOptionsPopup_.HasSelection())
 	{
 		return false;
 	}

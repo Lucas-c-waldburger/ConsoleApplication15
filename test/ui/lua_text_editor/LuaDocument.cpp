@@ -213,6 +213,13 @@ Completions Document::CompletionsAt(size_t byteOffset, const ParsedLuaUserTypeIn
 
 	result.prefixStart = text.prefixStart;
 
+	// The cursor is inside or right before an existing word (`p.n|ew()`): that word is already
+	// written, so there is nothing left to complete.
+	if (byteOffset < source_.size() && IsIdentChar(source_[byteOffset]))
+	{
+		return result;
+	}
+
     const std::string_view typed = std::string_view(source_).substr(
         text.prefixStart, std::min(byteOffset, source_.size()) - text.prefixStart);
 
@@ -278,6 +285,12 @@ Completions Document::CompletionsAt(size_t byteOffset, const ParsedLuaUserTypeIn
     }
 
     if (text.accessor != 0)
+    {
+        return result;
+    }
+
+    // plain identifiers need at least one typed character before suggesting anything
+    if (typed.empty())
     {
         return result;
     }

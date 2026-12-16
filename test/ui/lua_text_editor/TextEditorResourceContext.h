@@ -11,6 +11,8 @@ namespace ui {
 
 struct TextEditorResourceContext
 {
+	TextEditorResourceContext(TextEditor& editor, const lua::Document& doc,
+							  const ParsedLuaUserTypeInfo& userTypes);
 	struct CursorData
 	{
 		size_t byteOffset = 0;
@@ -22,8 +24,6 @@ struct TextEditorResourceContext
 	const lua::Document& document;
 	const ParsedLuaUserTypeInfo& userTypeInfo;
 	CursorData cursor;
-
-	void Update();
 };
 
 } // ui

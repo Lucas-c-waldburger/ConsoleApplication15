@@ -77,6 +77,13 @@ struct BoundChain
     SymbolID head;                              // null if the head name isn't a declared symbol
 };
 
+// `a.b = value`: the target chain (more than one link) and the assigned value.
+struct MemberAssignment
+{
+    ChainID target;
+    TypeSource value;
+};
+
 enum class Severity
 {
     Warning,
@@ -97,6 +104,7 @@ struct BindResult
     ScopeIDVector<BoundScope> scopes;
     SymbolIDVector<BoundSymbol> symbols;
     ChainIDVector<BoundChain> chains;
+    std::vector<MemberAssignment> memberAssignments;
     std::vector<Diagnostic> diagnostics;
 
     // Sorted, non-overlapping spans that must be blanked before the script is given to Lua

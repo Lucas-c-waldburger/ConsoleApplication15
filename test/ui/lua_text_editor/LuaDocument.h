@@ -64,8 +64,6 @@ public:
     // Re-parses from scratch. `userTypes` must outlive the document.
     void Parse(std::string source, const ParsedLuaUserTypeInfo& userTypes);
 
-    void Reset();
-
     const std::string& Source() const noexcept { return source_; }
 
     // Valid Lua with type hints and `global` removed; same size and layout as Source().

@@ -6,7 +6,9 @@
 
 namespace ui {
 
-void TextEditorResourceContext::Update()
+TextEditorResourceContext::TextEditorResourceContext(TextEditor& editor, const lua::Document& doc,
+													 const ParsedLuaUserTypeInfo& userTypes)
+	: textEditor(editor), document(doc), userTypeInfo(userTypes)
 {
 	cursor.byteOffset = TextPositionToByteOffset(document.Source(),
 												 textEditor.GetCursorPosition(),
