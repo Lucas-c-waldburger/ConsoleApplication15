@@ -100,7 +100,7 @@ private:
 	static inline uint8_t activeWindows_ = WindowType::GameWindow;
 	static inline EntityDragUtility entityDrag_{};
 	static inline CameraControlUtility cameraControl_{};
-	static inline AssetViewer assetViewer_;
+	static inline AssetViewer assetViewer_{};
 	static inline Forcing forcing_;
 	static inline WindowDocker2 windowDocker_{};
 	static inline bool needLayoutDockspace_ = true;

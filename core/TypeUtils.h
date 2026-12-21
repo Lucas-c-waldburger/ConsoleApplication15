@@ -523,6 +523,10 @@ concept HasBooleanNotOperator = requires(T t) {
 template <typename T>
 concept UseableInUnorderedSet = requires { typename std::unordered_set<T>; };
 
+// NO CVREF
+template <typename T>
+concept NoCvRef = std::same_as<std::remove_cvref_t<T>, T>;
+
 // HAS ARITHMETIC OPERATOR CONCEPTS
 template <typename T, typename U>
 concept HasPlusOperatorFor = requires(const T& t, const U& u) {

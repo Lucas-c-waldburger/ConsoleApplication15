@@ -46,16 +46,22 @@ void FillOptionsPopup::SetInitialPopupPosition(const TextEditorResourceContext& 
 					  ctx.textEditor.GetLineSpacing());
 
 	lastScrollPos = ctx.textEditor.GetScroll();
+	lastWindowMin = ctx.textEditor.GetWindowMin();
 }
 
 void FillOptionsPopup::UpdatePopupPosition(const TextEditorResourceContext& ctx)
 {
 	const auto currentScroll = ctx.textEditor.GetScroll();
+	const auto currentWindowMin = ctx.textEditor.GetWindowMin();
 
 	popupPos.x -= (currentScroll.x - lastScrollPos.x);
 	popupPos.y -= (currentScroll.y - lastScrollPos.y);
 
+	popupPos.x += (currentWindowMin.x - lastWindowMin.x);
+	popupPos.y += (currentWindowMin.y - lastWindowMin.y);
+
 	lastScrollPos = currentScroll;
+	lastWindowMin = currentWindowMin;
 }
 
 bool FillOptionsPopup::IsPopupInsideWindowBounds(const TextEditorResourceContext& ctx) const
@@ -98,6 +104,7 @@ void FillOptionsPopup::Clear()
 	popupSize = {};
 	popupPos = {};
 	lastScrollPos = {};
+	lastWindowMin = {};
 }
 /** @} */
 
@@ -113,6 +120,11 @@ void AutoCompleteUtility2::Update(const TextEditorResourceContext& ctx)
 	{
 		UpdateForNewCursorPos(ctx);
 	}
+
+	if (fillOptionsPopup_.HasSelection())
+	{
+		OverrideTextEditorKeyInputs(ctx);
+	}
 }
 
 void AutoCompleteUtility2::UpdateForNewText(const TextEditorResourceContext& ctx)
@@ -121,6 +133,9 @@ void AutoCompleteUtility2::UpdateForNewText(const TextEditorResourceContext& ctx
 
 	auto newOptions = ctx.document.CompletionsAt(ctx.cursor.byteOffset, 
 												 ctx.userTypeInfo);
+
+	stateFlags_ |= StateFlags::FillOptionsRegenerated;
+
 	if (newOptions.items.empty())
 	{
 		return;
@@ -132,9 +147,9 @@ void AutoCompleteUtility2::UpdateForNewText(const TextEditorResourceContext& ctx
 	fillOptionsPopup_.SetInitialPopupSize();
 	fillOptionsPopup_.SetInitialPopupPosition(ctx);
 
-	if (SetGhostTextFromCurrentSelection(ctx))
+	if (SetGhostTextFromCurrentSelection(ctx) && !ImGui::IsPopupOpen(FillOptionsPopup::kPopupName))
 	{
-		ImGui::OpenPopup("AutoCompletePopup");
+		ImGui::OpenPopup(FillOptionsPopup::kPopupName);
 	}
 }
 
@@ -142,8 +157,6 @@ void AutoCompleteUtility2::UpdateForNewCursorPos(const TextEditorResourceContext
 {
 	if (fillOptionsPopup_.HasSelection())
 	{
-		//assert(ctx.textEditor.IsGhostTextVisible());
-
 		if (!completionArea_.Contains(ctx.cursor.byteOffset))
 		{
 			Reset(ctx.textEditor);
@@ -160,12 +173,20 @@ void AutoCompleteUtility2::UpdateForNewCursorPos(const TextEditorResourceContext
 
 bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 {
+	static constexpr ImGuiWindowFlags popupFlags =
+		//ImGuiWindowFlags_NoFocusOnAppearing |
+		ImGuiWindowFlags_NoNav |
+		ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_NoMove;
+
 	if (ctx.textEditor.IsReadOnly() || !ctx.textEditor.IsGhostTextVisible())
 	{
 		ctx.textEditor.SetAllKeysHandled(true);
 
 		return false;
 	}
+
+	fillOptionsPopup_.UpdatePopupPosition(ctx);
 	if (!fillOptionsPopup_.IsPopupInsideWindowBounds(ctx))
 	{
 		Reset(ctx.textEditor);
@@ -176,21 +197,13 @@ bool AutoCompleteUtility2::Draw(const TextEditorResourceContext& ctx)
 	assert(fillOptionsPopup_.selectedIndex < fillOptionsPopup_.options.size());
 	assert((fillOptionsPopup_.popupSize.x > 0.0f && fillOptionsPopup_.popupSize.y > 0.0f));
 
-	fillOptionsPopup_.UpdatePopupPosition(ctx);
-
 	ImGui::SetNextWindowSize(fillOptionsPopup_.popupSize, ImGuiCond_Appearing);
 	ImGui::SetNextWindowPos(fillOptionsPopup_.popupPos, ImGuiCond_Always);
-
-	static constexpr ImGuiWindowFlags popupFlags =
-		ImGuiWindowFlags_NoFocusOnAppearing |
-		ImGuiWindowFlags_NoNav |
-		ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoMove;
 
 	size_t prevSelectionIndex = fillOptionsPopup_.selectedIndex;
 	bool committed = false;
 
-	if (ImGui::BeginPopup("AutoCompletePopup", popupFlags))
+	if (ImGui::BeginPopup(FillOptionsPopup::kPopupName, popupFlags))
 	{
 		for (size_t i = 0; i < fillOptionsPopup_.options.size(); ++i)
 		{

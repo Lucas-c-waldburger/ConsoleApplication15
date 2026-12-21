@@ -108,6 +108,11 @@ public:
         out_.eraseSpans.push_back(span);
     }
 
+    void AddTypeHintSpan(SourceLocation span)
+    {
+        out_.typeHintSpans.push_back(span);
+	}
+
     uint32_t ResolveTypeHint(const TreeNode& typeNode)
     {
         const auto text = typeNode.GetText();
@@ -147,6 +152,7 @@ public:
             hint = ResolveTypeHint(type);
             hintSpan = { ident.GetEndPos(), type.GetEndPos() };
             Erase(hintSpan);
+			AddTypeHintSpan(type.GetSourceLocation());
         }
 
         return Declare(ident.GetText(), kind, ident.GetSourceLocation(), visibleFrom, hint, hintSpan);

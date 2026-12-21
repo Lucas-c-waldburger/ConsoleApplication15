@@ -111,6 +111,9 @@ struct BindResult
     // (type hints and the `global` keyword).
     std::vector<SourceLocation> eraseSpans;
 
+    // Spans for type hints not including ":" or whitespace (for colorizing)
+    std::vector<SourceLocation> typeHintSpans;
+
     // Innermost scope containing the byte offset (null if there are no scopes).
     ScopeID ScopeAt(size_t byteOffset) const;
 

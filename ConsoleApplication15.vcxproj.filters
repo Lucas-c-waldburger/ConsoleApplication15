@@ -435,9 +435,6 @@
     <ClCompile Include="test\ui\GuiResource.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="test\ui\gui_edit\GuiEditComponentBuilders.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="test\ui\InspectorSystemPanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -693,22 +690,58 @@
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentSymbolParser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments2.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="test\ui\lua_text_editor\TreeFieldIDReference.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="test\catch\ui\LuaSymbolParsingTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\catch\ui\LuaBinderTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\catch\ui\LuaChainTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\catch\ui\LuaDocumentTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\catch\ui\LuaResolverTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\AutoCompleteUtility2.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaBinder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaChain.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaDocument.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\LuaResolver.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\TextDecorationUtility2.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\ui\lua_text_editor\TextEditorResourceContext.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="scripting\parser\TreeCursor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="scripting\parser\TreeNode.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="scripting\parser\NodeName.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="scripting\parser\ComponentSchemaParser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -2261,9 +2294,6 @@
     <ClInclude Include="test\ui\GuiResource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="test\ui\gui_edit\GuiEditComponentBuilders.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="systems\Pausable.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -3584,19 +3614,64 @@
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentSymbolParser.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExipiriments2.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments3.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="test\ui\lua_text_editor\LuaSourceDocumentExpiriments4.h">
+    <ClInclude Include="test\ui\lua_text_editor\TreeFieldIDReference.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="test\ui\lua_text_editor\TreeFieldIDReference.h">
+    <ClInclude Include="test\ui\lua_text_editor\AutoCompleteUtility2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\IDKey.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaBinder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaChain.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaDocument.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\LuaResolver.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\StrongIndex.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\TextDecorationUtility2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\lua_text_editor\TextEditorResourceContext.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="test\ui\overlay\ColliderEditorOverlay.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\ScriptParser.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\NodeName.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\SourceLocation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\TreeCursor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\TreeNode.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\TreePointers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\ComponentSchemaParser.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="scripting\parser\ParseError.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

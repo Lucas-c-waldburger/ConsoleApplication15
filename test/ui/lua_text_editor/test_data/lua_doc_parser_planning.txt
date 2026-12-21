@@ -19,7 +19,7 @@ only include the data I need to accomplish  the intended usage I outlined previo
 The problems:
 I have been struggling with properly organizing and categorizing all the information I'm gleaning from the document such that I can actually correctly do the intended type inference and everything else. The overall
 design is trying to be data-oriented and lean by leveraging strong-typed unique IDs ('StrongIndex') for the individual components of the document (Symbol, Reference, Function, Table, etc.). Every time I think I have the 
-design figured out, I discover a peculiarity with the lua language that makes me have to rethink everything. Ultimately, this is probably my 5th earnest attempt at writing this stuff, and I feel like I'm not making real progress).
+design figured out, I discover a peculiarity with the lua language that makes me have to rethink everything. Ultimately, this is probably my 5th earnest attempt at writing this stuff, and I feel like I'm no  bt making real progress).
 
 Some of the core available tools:
  1.) UserType strong types are provided by ParsedLuaUserTypeInfo, which logs information about all user types registered by the user using the sol2 library. These include things like 'typeId' (a uint32_t gleaned from TypeInfo<T>::hash32), 

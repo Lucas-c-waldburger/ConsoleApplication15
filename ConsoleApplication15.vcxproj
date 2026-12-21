@@ -224,6 +224,10 @@
     <ClCompile Include="scripting\LuaFunctionCallHandler.cpp" />
     <ClCompile Include="scripting\LuaFunctionTableParser.cpp" />
     <ClCompile Include="scripting\LuaStateManager.cpp" />
+    <ClCompile Include="scripting\parser\ComponentSchemaParser.cpp" />
+    <ClCompile Include="scripting\parser\NodeName.cpp" />
+    <ClCompile Include="scripting\parser\TreeCursor.cpp" />
+    <ClCompile Include="scripting\parser\TreeNode.cpp" />
     <ClCompile Include="scripting\register\RegisterLuaUserTypes.cpp">
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">/bigobj %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">/bigobj %(AdditionalOptions)</AdditionalOptions>
@@ -363,7 +367,6 @@
     <ClCompile Include="test\ui\GuiTexture.cpp" />
     <ClCompile Include="test\ui\gui_edit\GuiEditAudio.cpp" />
     <ClCompile Include="test\ui\gui_edit\GuiEditBasicComponents.cpp" />
-    <ClCompile Include="test\ui\gui_edit\GuiEditComponentBuilders.cpp" />
     <ClCompile Include="test\ui\gui_edit\GuiEditCore.cpp" />
     <ClCompile Include="test\ui\gui_edit\GuiEditEvents.cpp" />
     <ClCompile Include="test\ui\gui_edit\GuiEditInputs.cpp" />
@@ -924,6 +927,13 @@
     <ClInclude Include="scripting\LuaNativeTypeIdUtils.h" />
     <ClInclude Include="scripting\LuaStateManager.h" />
     <ClInclude Include="scripting\ParsedLuaUserTypeInfo.h" />
+    <ClInclude Include="scripting\parser\ComponentSchemaParser.h" />
+    <ClInclude Include="scripting\parser\NodeName.h" />
+    <ClInclude Include="scripting\parser\ParseError.h" />
+    <ClInclude Include="scripting\parser\SourceLocation.h" />
+    <ClInclude Include="scripting\parser\TreeCursor.h" />
+    <ClInclude Include="scripting\parser\TreeNode.h" />
+    <ClInclude Include="scripting\parser\TreePointers.h" />
     <ClInclude Include="scripting\register\AudioUserTypes.h" />
     <ClInclude Include="scripting\register\CameraTargetUserType.h" />
     <ClInclude Include="scripting\register\CameraUserType.h" />
@@ -944,6 +954,7 @@
     <ClInclude Include="scripting\register\TimerUserType.h" />
     <ClInclude Include="scripting\register\TransformUserType.h" />
     <ClInclude Include="scripting\register\UserTypeIncludes.h" />
+    <ClInclude Include="scripting\ScriptParser.h" />
     <ClInclude Include="scripting\ScriptTable.h" />
     <ClInclude Include="scripting\ScriptTableHandle.h" />
     <ClInclude Include="scripting\ScriptTableManager.h" />
@@ -1016,7 +1027,6 @@
     <ClInclude Include="test\ui\GuiFonts.h" />
     <ClInclude Include="test\ui\gui_edit\GuiComponentNames.h" />
     <ClInclude Include="test\ui\GuiTexture.h" />
-    <ClInclude Include="test\ui\gui_edit\GuiEditComponentBuilders.h" />
     <ClInclude Include="test\ui\gui_edit\GuiEditEvents.h" />
     <ClInclude Include="test\ui\gui_edit\GuiEditPropertyTable.h" />
     <ClInclude Include="test\ui\gui_edit\GuiEditScripts.h" />
@@ -1057,6 +1067,7 @@
     <ClInclude Include="test\ui\lua_text_editor\TreeNode.h" />
     <ClInclude Include="test\ui\lua_text_editor\TSEditorBridge.h" />
     <ClInclude Include="test\ui\lua_text_editor\UtilityCommon.h" />
+    <ClInclude Include="test\ui\overlay\ColliderEditorOverlay.h" />
     <ClInclude Include="test\ui\panel\EditorComponentPanel.h" />
     <ClInclude Include="test\ui\panel\EditorEntityPanel.h" />
     <ClInclude Include="test\ui\panel\EditorEventPanel.h" />

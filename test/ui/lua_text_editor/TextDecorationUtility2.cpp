@@ -12,22 +12,38 @@ constexpr ImColor kErrorUnderlineColor = ImColor(255, 0, 0, 225);
 constexpr ImColor kWarningUnderlineColor = ImColor(74, 246, 38, 225);
 constexpr float kPendingDiagnosticDelay = 0.8f;
 
+std::optional<TextDecorationUtility2::UserPaletteIndex>
+GetUserPaletteIndexForTypeHint(std::string_view text, const ParsedLuaUserTypeInfo& userTypeInfo)
+{
+	using enum TextDecorationUtility2::UserPaletteIndex;
+
+	if (text.empty()) { return std::nullopt; }
+
+	if (auto dataIdx = userTypeInfo.GetDataIndex(text).IsValid()) { return UserTypeHint; }
+	if (text == "string") { return StringHint; }
+	if (text == "number") { return NumberHint; }
+	if (text == "boolean") { return BooleanHint; }
+	if (text == "table") { return TableHint; }
+	if (text == "function") { return FunctionHint; }
+
+	return std::nullopt;
+}
+
 } // unnamed
 
-TextDecorationUtility2::DiagnosticCoordinates 
-TextDecorationUtility2::GetDiagnosticCoordinates(const lua::Diagnostic& diagnostic,
-												 const TextEditorResourceContext& ctx)
+TextDecorationUtility2::CoordinateSpan 
+TextDecorationUtility2::ToCoordinateSpan(SourceLocation loc, const TextEditorResourceContext& ctx)
 {
-	if (diagnostic.span.Length() <= 0 || diagnostic.span.Length() >= ctx.document.Source().size())
+	if (loc.Length() <= 0 || loc.Length() >= ctx.document.Source().size())
 	{
 		return {};
 	}
 
 	return {
 		.start = ByteOffsetToCoordinates(ctx.document.Source(),
-			diagnostic.span.start, ctx.textEditor.GetTabSize()),
+			loc.start, ctx.textEditor.GetTabSize()),
 		.end = ByteOffsetToCoordinates(ctx.document.Source(),
-			diagnostic.span.end, ctx.textEditor.GetTabSize())
+			loc.end, ctx.textEditor.GetTabSize())
 	};
 }
 
@@ -40,6 +56,7 @@ void TextDecorationUtility2::UpdateForNewText(const TextEditorResourceContext& c
 {
 	Reset(ctx.textEditor);
 	DrawDocumentDiagnosticDecorations(ctx);
+	SetTypeHintTextColors(ctx);
 }
 
 void TextDecorationUtility2::UpdateForNewCursorPos(const TextEditorResourceContext& ctx)
@@ -104,6 +121,27 @@ void TextDecorationUtility2::HandlePendingDiagnostic(const TextEditorResourceCon
 	pendingDiagnostic_ = {};
 }
 
+void TextDecorationUtility2::SetTypeHintTextColors(const TextEditorResourceContext& ctx)
+{
+	for (const auto& typeHintSpan : ctx.document.Bound().typeHintSpans)
+	{
+		if (typeHintSpan.Length() <= 0 || typeHintSpan.Length() >= ctx.document.Source().size())
+		{
+			continue;
+		}
+
+		const auto typeHintText = 
+			ctx.document.Source().substr(typeHintSpan.start, typeHintSpan.Length());
+
+		if (auto paletteIdx = GetUserPaletteIndexForTypeHint(typeHintText, ctx.userTypeInfo))
+		{
+			const auto hintCoords = ToCoordinateSpan(typeHintSpan, ctx);
+
+			ctx.textEditor.AddTextColorRange(hintCoords.start, hintCoords.end, *paletteIdx);
+		}
+	}
+}
+
 void TextDecorationUtility2::DrawDocumentDiagnosticDecorations(const TextEditorResourceContext& ctx)
 {
 	for (const auto& diagnostic : ctx.document.Diagnostics())
@@ -124,11 +162,12 @@ void TextDecorationUtility2::DrawDocumentDiagnosticDecorations(const TextEditorR
 void TextDecorationUtility2::AddDiagnosticDecoration(const lua::Diagnostic& diagnostic,
 													 const TextEditorResourceContext& ctx)
 {
-	const auto diagCoords = GetDiagnosticCoordinates(diagnostic, ctx);
-	if (!diagCoords)
+	if (diagnostic.span.Length() <= 0 || diagnostic.span.Length() >= ctx.document.Source().size())
 	{
 		return;
 	}
+
+	const auto diagCoords = ToCoordinateSpan(diagnostic.span, ctx);
 
 	ImColor color = (diagnostic.severity == lua::Severity::Error)
 		? kErrorUnderlineColor

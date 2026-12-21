@@ -223,7 +223,8 @@ public:
 		enum class Type : uint8_t
 		{
 			None,
-			WavyUnderline
+			TextColor,
+			WavyUnderline,
 		};
 
 		Coordinates position;

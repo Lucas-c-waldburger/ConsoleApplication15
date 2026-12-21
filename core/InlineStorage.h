@@ -1,5 +1,9 @@
 #pragma once
 #include <concepts>
+#include <cstddef>
+#include <new>
+#include <utility>
+#include <type_traits>
 
 template <size_t StorageSize>
 class InlineStorage
@@ -25,8 +29,8 @@ public:
         if (other.ops.copy)
         {
             other.ops.copy(storage, other.storage);
+            ops = other.ops;
         }
-        ops = other.ops;
     }
 
     InlineStorage(InlineStorage&& other) noexcept
@@ -42,19 +46,22 @@ public:
 
     InlineStorage& operator=(const InlineStorage& other)
     {
+        if (this == &other) { return *this; }
+
         Reset();
         if (other.ops.copy)
         {
             other.ops.copy(storage, other.storage);
+            ops = other.ops;
         }
-
-        ops = other.ops;
 
         return *this;
     }
 
     InlineStorage& operator=(InlineStorage&& other) noexcept
     {
+        if (this == &other) { return *this; }
+
         Reset();
         if (other.ops.move)
         {
@@ -67,7 +74,8 @@ public:
     }
 
     template <typename T, typename... Args>
-        requires(sizeof(T) <= StorageSize && std::is_nothrow_move_constructible_v<T>)
+        requires(sizeof(T) <= StorageSize && alignof(T) <= alignof(std::max_align_t) &&
+                 std::is_nothrow_move_constructible_v<T>)
     T& Emplace(Args&&...args)
     {
         Reset();

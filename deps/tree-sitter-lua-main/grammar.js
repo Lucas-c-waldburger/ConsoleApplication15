@@ -221,6 +221,7 @@ export default grammar({
     // global [attrib] ‘*’
     declaration: ($) =>
       choice(
+        $.component_declaration,
         $.function_declaration,
         field(
           'local_declaration',
@@ -240,6 +241,28 @@ export default grammar({
           alias($._global_implicit_variable_declaration, $.implicit_variable_declaration)
         )
       ),
+    // component Name ['='] '{' [component_field {fieldsep component_field} [fieldsep]] '}'
+    component_declaration: ($) =>
+      seq(
+        'component',
+        field('name', $.identifier),
+        optional('='),
+        '{',
+        optional(list_seq($.component_field, $._field_sep, true)),
+        '}'
+      ),
+    // Name ':' Type ['=' default]
+    component_field: ($) =>
+      seq(
+        field('name', $.identifier),
+        ':',
+        field('type', $.identifier),
+        optional(seq('=', field('default', $._component_default)))
+      ),
+    // defaults are constants; the loader should reject any unary_expression that is not a negated number
+    _component_default: ($) =>
+      choice($.nil, $.false, $.true, $.number, $.string, $.unary_expression),
+
     // function funcname funcbody
     function_declaration: ($) =>
       seq('function', field('name', $._function_name), $._function_body),
@@ -465,6 +488,7 @@ export default grammar({
     _function_body: ($) =>
       seq(
         field('parameters', $.parameters),
+        optional(seq('->', field('return_type', $.identifier))),
         field('body', optional_block($)),
         'end'
       ),

@@ -11,6 +11,8 @@ class AutoCompleteUtility2
 public:
 	struct FillOptionsPopup
 	{
+		static constexpr const char* kPopupName = "AutoCompletePopup";
+
 		void SetInitialPopupSize();
 		void SetInitialPopupPosition(const TextEditorResourceContext& ctx);
 		void UpdatePopupPosition(const TextEditorResourceContext& ctx);
@@ -27,6 +29,7 @@ public:
 		ImVec2 popupSize;
 		ImVec2 popupPos;
 		ImVec2 lastScrollPos;
+		ImVec2 lastWindowMin;
 		size_t selectedIndex = 0;
 	};
 

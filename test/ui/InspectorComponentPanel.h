@@ -9,7 +9,6 @@
 #include "gui_edit/GuiEditIncludes.h"
 #include "gui_edit/GuiEditPropertyTable.h"
 #include "gui_edit/GuiComponentNames.h"
-#include "gui_edit/GuiEditComponentBuilders.h"
 #include "builder/EditorComponentBuilderManager.h"
 
 namespace ui {

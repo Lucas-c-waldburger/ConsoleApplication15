@@ -94,7 +94,7 @@ public:
 	struct inner
 	{
 		template <typename T>
-		ComponentId GetUserComponentIdImpl()
+		static ComponentId GetUserComponentIdImpl()
 		{
 			return MakeComponentId<T, TList>();
 		}

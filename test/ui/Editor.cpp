@@ -516,6 +516,7 @@ void Editor::DrawAssetWindow(SceneFixture& fixture)
 Result<Void> Editor::InitUtilities(SceneFixture& fixture)
 {
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+	ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
 
 	GuiResource::Init();
 	GuiMouse::Init();

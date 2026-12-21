@@ -548,8 +548,7 @@ void AssetPreviewViewerChild::DrawScriptAssetPreview(ResourceContext& ctx, Scrip
 	//{
 	//	scriptEditorDisplay_.textEditor.GetParser().PrintSyntaxTree();
 	//}
-
-	if (ImGui::Button("Insert Ghost Text"))
+	/*if (ImGui::Button("Insert Ghost Text"))
 	{
 		if (!scriptEditorDisplay_.textEditor.IsReadOnly())
 		{
@@ -574,7 +573,7 @@ void AssetPreviewViewerChild::DrawScriptAssetPreview(ResourceContext& ctx, Scrip
 			scriptEditorDisplay_.textEditor.GetTextEditor().AddTextDecoration(
 				wordStart, wordEnd, TextEditor::TextDecoration::Type::WavyUnderline, ImColor(255, 0, 0, 225));
 		}
-	}
+	}*/
 
 	std::string_view editorWindowName;
 

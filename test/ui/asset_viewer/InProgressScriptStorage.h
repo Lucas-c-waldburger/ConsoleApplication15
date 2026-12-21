@@ -101,6 +101,7 @@ struct InProgressScriptStorage
 
 		const auto backIdx = Size() - 1;
 		const auto toRemoveIdx = it->second;
+		const auto removedTableId = tableIds[toRemoveIdx];
 
 		if (toRemoveIdx != backIdx)
 		{
@@ -115,6 +116,11 @@ struct InProgressScriptStorage
 			std::swap(inProgressIds[toRemoveIdx], inProgressIds[backIdx]);
 
 			inProgressIdToDataIndex[backInProgressId] = toRemoveIdx;
+
+			if (tableIds[toRemoveIdx] != ScriptTable::kInvalidTableId)
+			{
+				tableIdToDataIndex[tableIds[toRemoveIdx]] = toRemoveIdx;
+			}
 		}
 
 		names.pop_back();
@@ -124,6 +130,11 @@ struct InProgressScriptStorage
 		inProgressIds.pop_back();
 
 		inProgressIdToDataIndex.erase(it);
+
+		if (removedTableId != ScriptTable::kInvalidTableId)
+		{
+			tableIdToDataIndex.erase(removedTableId);
+		}
 
 		return true;
 	}

@@ -42,7 +42,7 @@ template <typename> struct is_strong_index : std::false_type {};
 template <size_t unique> struct is_strong_index<StrongIndex<unique>> : std::true_type {};
 
 template <typename ID, typename T> requires is_strong_index<ID>::value
-	class StrongIndexVector
+class StrongIndexVector
 {
 public:
 	template <typename U> requires std::convertible_to<U, T>
