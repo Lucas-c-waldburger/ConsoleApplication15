@@ -19,15 +19,15 @@ struct ParseErrors
 
 	void AddError(SourceLocation location, std::string_view message)
 	{
-		data.emplace_back(message, location);
+		data.emplace_back(std::string{ message }, location);
 	}
 	void AddError(const TreeNode& node, std::string_view message)
 	{
-		data.emplace_back(message, node.GetSourceLocation());
+		data.emplace_back(std::string{ message }, node.GetSourceLocation());
 	}
 	void AddError(const TreeCursor& cursor, std::string_view message)
 	{
-		data.emplace_back(message, cursor.CurrentNode().GetSourceLocation());
+		data.emplace_back(std::string{ message }, cursor.CurrentNode().GetSourceLocation());
 	}
 };
 

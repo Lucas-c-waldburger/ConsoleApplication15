@@ -1,6 +1,7 @@
 #include "LuaChain.h"
 
 #if IMGUI_ENABLED
+#include "../../scripting/parser/NodeName.h"
 
 namespace ui {
 

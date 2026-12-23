@@ -5,218 +5,78 @@
 #include "TSEditorBridge.h"
 
 namespace ui {
-
+	
 namespace {
 
 constexpr ImColor kErrorUnderlineColor = ImColor(255, 0, 0, 225);
 constexpr ImColor kWarningUnderlineColor = ImColor(74, 246, 38, 225);
-constexpr float kPendingErrorDelay = 0.8f;
+constexpr float kPendingDiagnosticDelay = 0.8f;
 
-struct FunctionBlockTracker
+std::optional<TextDecorationUtility::UserPaletteIndex>
+GetUserPaletteIndexForTypeHint(std::string_view text, const ParsedLuaUserTypeInfo& userTypeInfo)
 {
-	size_t index = 0;
+	using enum TextDecorationUtility::UserPaletteIndex;
 
-	bool Update(const LuaSourceDocument& doc,
-			    const LuaSourceDocument::IndexExpressionInfo& indexExpr)
-	{
-		if (index >= doc.functionBlocks.size())
-		{
-			return false;
-		}
+	if (text.empty()) { return std::nullopt; }
 
-		if (indexExpr.location.start >= doc.functionBlocks[index].location.end)
-		{
-			++index;
-		}
+	if (auto dataIdx = userTypeInfo.GetDataIndex(text).IsValid()) { return UserTypeHint; }
+	if (text == "string") { return StringHint; }
+	if (text == "number") { return NumberHint; }
+	if (text == "boolean") { return BooleanHint; }
+	if (text == "table") { return TableHint; }
+	if (text == "function") { return FunctionHint; }
 
-		return index < doc.functionBlocks.size() &&
-			   indexExpr.location.Inside(doc.functionBlocks[index].location);
-	}
-};
-
-void AddErrorDecoration(const SourceDocumentError& error, const LuaSourceParser& parser, 
-						TextEditor& textEditor, ImColor color)
-{
-	const auto errStart = ByteOffsetToCoordinates(parser.GetSourceString(),
-						  error.location.start, textEditor.GetTabSize());
-	const auto errEnd = ByteOffsetToCoordinates(parser.GetSourceString(),
-						error.location.end, textEditor.GetTabSize());
-
-	textEditor.AddTextDecoration(errStart, errEnd,
-								 TextEditor::TextDecoration::Type::WavyUnderline,
-								 color);
-	if (!error.message.empty())
-	{
-		textEditor.AddTextTooltip(errStart, error.message);
-	}
-}
-
-constexpr char IndexExpressionTypeToChar(LuaSourceDocument::IndexExpressionType type)
-{
-	switch (type)
-	{
-	case LuaSourceDocument::IndexExpressionType::Dot:
-		return '.';
-	case LuaSourceDocument::IndexExpressionType::Method:
-		return ':';
-	default:
-		return '\0';
-	}
-}
-
-constexpr bool IndexExpressionTypeMatchesMemberKind(
-	LuaSourceDocument::IndexExpressionType exprType, LuaUsertypeMemberKind memberKind)
-{
-	using ExprType = LuaSourceDocument::IndexExpressionType;
-	using Kind = LuaUsertypeMemberKind;
-
-	return (exprType == ExprType::Dot && 
-			(memberKind == Kind::Field || memberKind == Kind::Property)) ||
-		   (exprType == ExprType::Method && memberKind == Kind::Method);
-}
-
-constexpr std::string_view 
-IndexExpressionTypeToString(LuaSourceDocument::IndexExpressionType type)
-{
-	switch (type)
-	{
-	case LuaSourceDocument::IndexExpressionType::Dot:
-		return "Field";
-	case LuaSourceDocument::IndexExpressionType::Method:
-		return "Method";
-	default:
-		return "";
-	}
-}
-
-std::pair<TextEditor::Coordinates, TextEditor::Coordinates>
-GetIndexExpressionRhsCoordinates(const LuaSourceDocument::IndexExpressionInfo& indexExpr,
-								const LuaSourceParser& parser, const TextEditor& textEditor)
-{
-	const char indexingChar = IndexExpressionTypeToChar(indexExpr.type);
-	if (indexingChar == '\0')
-	{
-		return {};
-	}
-
-	const std::string_view exprSrc = std::string_view{ parser.GetSourceString() }
-		.substr(indexExpr.location.start, indexExpr.location.end - indexExpr.location.start);
-
-	const auto indexingCharPos = exprSrc.find_first_of(indexingChar);
-	if (indexingCharPos == std::string_view::npos)
-	{
-		return {};
-	}
-
-	const auto rhsStart = ByteOffsetToCoordinates(parser.GetSourceString(),
-						  indexExpr.location.start + indexingCharPos + 1, textEditor.GetTabSize());
-	const auto rhsEnd = ByteOffsetToCoordinates(parser.GetSourceString(),
-						indexExpr.location.end, textEditor.GetTabSize());
-
-	return { rhsStart, rhsEnd };
-}
-
-void DrawIndexExpressionDecorations(const LuaTextEditorResourceContext& ctx)
-{
-	const auto& doc = ctx.parser.GetSourceDocument();
-	if (doc.indexExpressions.empty())
-	{
-		return;
-	}
-
-	FunctionBlockTracker tracker{};
-
-	for (const auto& indexExpr : doc.indexExpressions)
-	{
-		std::string_view paramType;
-
-		const bool insideFnBlock = tracker.Update(doc, indexExpr);
-
-		// check if lhs is an enum and can get data index from it
-		auto dataIdx = ctx.userTypeInfo.GetDataIndex(indexExpr.lhsText);
-		if (dataIdx.IsValid())
-		{
-			paramType = indexExpr.lhsText;
-		}
-		else if (insideFnBlock) // check if lhs is a fn parameter
-		{
-			const auto& fnBlock = doc.functionBlocks[tracker.index];
-			assert(fnBlock.parameterNames.size() == fnBlock.parameterTypes.size());
-
-			for (size_t i = 0; i < fnBlock.parameterNames.size(); ++i)
-			{
-				if (indexExpr.lhsText != fnBlock.parameterNames[i])
-				{
-					continue;
-				}
-
-				paramType = fnBlock.parameterTypes[i];
-				dataIdx = ctx.userTypeInfo.GetDataIndex(paramType);
-
-				break;
-			}
-		}
-
-		if (!dataIdx.IsValid())
-		{
-			continue;
-		}
-
-		const auto& fieldNames = ctx.userTypeInfo.GetAllUserTypeFieldNames()[dataIdx];
-		const auto& memberKinds = ctx.userTypeInfo.GetAllUserTypeFieldMemberKinds()[dataIdx];
-		assert(fieldNames.size() == memberKinds.size());
-
-		bool found = false;
-
-		for (size_t i = 0; i < fieldNames.size(); ++i)
-		{
-			if (fieldNames[i] != indexExpr.rhsText)
-			{
-				continue;
-			}
-
-			if (IndexExpressionTypeMatchesMemberKind(indexExpr.type, memberKinds[i]))
-			{
-				found = true;
-			}
-			else
-			{
-				SourceDocumentError err{
-					std::format("Type '{}' has no {} '{}'", paramType,
-								IndexExpressionTypeToString(indexExpr.type), 
-								indexExpr.rhsText),
-					indexExpr.location
-				};
-
-				AddErrorDecoration(err, ctx.parser, ctx.textEditor, kErrorUnderlineColor);
-			}
-
-			break;
-		}
-
-		if (!found)
-		{
-			continue;
-		}
-	
-		const auto coords = GetIndexExpressionRhsCoordinates(
-			indexExpr, ctx.parser, ctx.textEditor);
-
-		const auto paletteIndex = 
-			(indexExpr.type == LuaSourceDocument::IndexExpressionType::Method)
-				? TextDecorationUtility::UserPaletteIndex::Function
-				: TextDecorationUtility::UserPaletteIndex::Property;
-
-		[[maybe_unused]] const bool added = ctx.textEditor.AddTextColorRange(
-			coords.first, coords.second, paletteIndex);
-
-		assert(added);
-	}
+	return std::nullopt;
 }
 
 } // unnamed
 
-void TextDecorationUtility::Update(const LuaTextEditorResourceContext& ctx)
+TextDecorationUtility::CoordinateSpan 
+TextDecorationUtility::ToCoordinateSpan(SourceLocation loc, const TextEditorResourceContext& ctx)
+{
+	if (loc.Length() <= 0 || loc.Length() >= ctx.document.Source().size())
+	{
+		return {};
+	}
+
+	return {
+		.start = ByteOffsetToCoordinates(ctx.document.Source(),
+			loc.start, ctx.textEditor.GetTabSize()),
+		.end = ByteOffsetToCoordinates(ctx.document.Source(),
+			loc.end, ctx.textEditor.GetTabSize())
+	};
+}
+
+void TextDecorationUtility::UpdateForNoChange(const TextEditorResourceContext& ctx)
+{
+	HandlePendingDiagnostic(ctx);
+}
+
+void TextDecorationUtility::UpdateForNewText(const TextEditorResourceContext& ctx)
+{
+	Reset(ctx.textEditor);
+	DrawDocumentDiagnosticDecorations(ctx);
+	SetTypeHintTextColors(ctx);
+}
+
+void TextDecorationUtility::UpdateForNewCursorPos(const TextEditorResourceContext& ctx)
+{
+	if (!pendingDiagnostic_)
+	{
+		return;
+	}
+
+	if (!pendingDiagnostic_->diagnostic.span.Contains(ctx.cursor.byteOffset))
+	{
+		pendingDiagnostic_ = {};
+
+		return;
+	}
+
+	HandlePendingDiagnostic(ctx);
+}
+
+void TextDecorationUtility::Update(const TextEditorResourceContext& ctx)
 {
 	if (ctx.textEditor.IsTextChanged())
 	{
@@ -232,103 +92,94 @@ void TextDecorationUtility::Update(const LuaTextEditorResourceContext& ctx)
 	}
 }
 
-void TextDecorationUtility::UpdateForNoChange(const LuaTextEditorResourceContext& ctx)
-{
-	if (!pendingError_)
-	{
-		return;
-	}
-
-	pendingError_->cursorInRegionDelta += ImGui::GetIO().DeltaTime;
-	if (pendingError_->cursorInRegionDelta < kPendingErrorDelay)
-	{
-		return;
-	}
-
-	if (std::ranges::contains(ctx.parser.GetSourceDocument().errors, pendingError_->error))
-	{
-		AddErrorDecoration(pendingError_->error, ctx.parser, ctx.textEditor,
-						   kErrorUnderlineColor);
-	}	
-
-	pendingError_ = {};
-}
-
-void TextDecorationUtility::UpdateForNewText(const LuaTextEditorResourceContext& ctx)
-{
-	Reset(ctx.textEditor);
-
-	DrawDocumentErrorDecorations(ctx.parser, ctx.textEditor);
-
-	DrawIndexExpressionDecorations(ctx);
-}
-
-void TextDecorationUtility::UpdateForNewCursorPos(const LuaTextEditorResourceContext& ctx)
-{
-	if (!pendingError_)
-	{
-		return;
-	}
-
-	auto cursorBytePos = TextPositionToByteOffset(ctx.parser.GetSourceString(),
-												  ctx.textEditor.GetCursorPosition(),
-												  ctx.textEditor.GetTabSize());
-
-	if (cursorBytePos >= pendingError_->error.location.start &&
-		cursorBytePos <= pendingError_->error.location.end)
-	{
-		return;
-	}
-
-	if (std::ranges::contains(ctx.parser.GetSourceDocument().errors, pendingError_->error))
-	{
-		AddErrorDecoration(pendingError_->error, ctx.parser, ctx.textEditor,
-						   kErrorUnderlineColor);
-	}	
-
-	pendingError_ = {};
-}
-
 void TextDecorationUtility::Reset(TextEditor& textEditor)
 {
 	textEditor.ClearTextDecorations();
 	textEditor.ClearTextTooltips();
 	textEditor.ClearTextColorRanges();
-	pendingError_ = {};
+	pendingDiagnostic_ = {};
 }
 
-void TextDecorationUtility::DrawDocumentErrorDecorations(
-	const LuaSourceParser& parser, TextEditor& textEditor)
+void TextDecorationUtility::HandlePendingDiagnostic(const TextEditorResourceContext& ctx)
 {
-	const auto& sourceDoc = parser.GetSourceDocument();
-
-	auto cursorBytePos = TextPositionToByteOffset(parser.GetSourceString(),
-												  textEditor.GetCursorPosition(),
-												  textEditor.GetTabSize());
-
-	for (const auto& err : sourceDoc.errors)
+	if (!pendingDiagnostic_)
 	{
-		const auto errStart = ByteOffsetToCoordinates(parser.GetSourceString(),
-							  err.location.start, textEditor.GetTabSize());
-		const auto errEnd = ByteOffsetToCoordinates(parser.GetSourceString(),
-							err.location.end, textEditor.GetTabSize());
+		return;
+	}
 
-		if (cursorBytePos >= err.location.start && cursorBytePos <= err.location.end + 1 &&
-			!pendingError_ && !textEditor.IsGhostTextVisible())
+	pendingDiagnostic_->cursorInRegionDelta += ImGui::GetIO().DeltaTime;
+	if (pendingDiagnostic_->cursorInRegionDelta < kPendingDiagnosticDelay)
+	{
+		return;
+	}
+
+	if (std::ranges::contains(ctx.document.Diagnostics(), pendingDiagnostic_->diagnostic))
+	{
+		AddDiagnosticDecoration(pendingDiagnostic_->diagnostic, ctx);
+	}
+
+	pendingDiagnostic_ = {};
+}
+
+void TextDecorationUtility::SetTypeHintTextColors(const TextEditorResourceContext& ctx)
+{
+	for (const auto& typeHintSpan : ctx.document.Bound().typeHintSpans)
+	{
+		if (typeHintSpan.Length() <= 0 || typeHintSpan.Length() >= ctx.document.Source().size())
 		{
-			// cursor inside error region, delay decoration
-			pendingError_ = PendingError{err};
 			continue;
 		}
 
-		textEditor.AddTextDecoration(errStart, errEnd,
-									 TextEditor::TextDecoration::Type::WavyUnderline,
-									 kErrorUnderlineColor);
+		const auto typeHintText = 
+			ctx.document.Source().substr(typeHintSpan.start, typeHintSpan.Length());
 
-		if (!err.message.empty())
+		if (auto paletteIdx = GetUserPaletteIndexForTypeHint(typeHintText, ctx.userTypeInfo))
 		{
-			textEditor.AddTextTooltip(errStart, err.message);
+			const auto hintCoords = ToCoordinateSpan(typeHintSpan, ctx);
+
+			ctx.textEditor.AddTextColorRange(hintCoords.start, hintCoords.end, *paletteIdx);
 		}
+	}
+}
+
+void TextDecorationUtility::DrawDocumentDiagnosticDecorations(const TextEditorResourceContext& ctx)
+{
+	for (const auto& diagnostic : ctx.document.Diagnostics())
+	{
+		if (!pendingDiagnostic_ && !ctx.textEditor.IsGhostTextVisible() &&
+			diagnostic.span.Contains(ctx.cursor.byteOffset))
+		{
+			pendingDiagnostic_ = PendingDiagnostic{diagnostic};
+			
+			continue;
+		}
+
+		AddDiagnosticDecoration(diagnostic, ctx);
+	}
+}
+
+
+void TextDecorationUtility::AddDiagnosticDecoration(const lua::Diagnostic& diagnostic,
+													 const TextEditorResourceContext& ctx)
+{
+	if (diagnostic.span.Length() <= 0 || diagnostic.span.Length() >= ctx.document.Source().size())
+	{
+		return;
+	}
+
+	const auto diagCoords = ToCoordinateSpan(diagnostic.span, ctx);
+
+	ImColor color = (diagnostic.severity == lua::Severity::Error)
+		? kErrorUnderlineColor
+		: kWarningUnderlineColor;
+
+	ctx.textEditor.AddTextDecoration(diagCoords.start, diagCoords.end,
+		TextEditor::TextDecoration::Type::WavyUnderline,
+		color);
+
+	if (!diagnostic.message.empty())
+	{
+		ctx.textEditor.AddTextTooltip(diagCoords.start, diagnostic.message);
 	}
 }
 

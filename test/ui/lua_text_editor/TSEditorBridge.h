@@ -2,8 +2,8 @@
 #include "../../FeatureFlags.h"
 
 #if IMGUI_ENABLED
-#include "LuaSourceParser.h"
 #include "LuaTextEditor.h"
+#include "../../scripting/parser/ParseUtilities.h"
 
 namespace ui
 {
@@ -18,7 +18,7 @@ struct TextEdit
 };
 
 size_t TextPositionToByteOffset(std::string_view source,
-										  TextEditor::Coordinates pos, int tabSize);
+								TextEditor::Coordinates pos, int tabSize);
 
 int UTF8CharLength(uint8_t c);
 

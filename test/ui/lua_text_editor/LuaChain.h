@@ -4,10 +4,13 @@
 #if IMGUI_ENABLED
 #include <vector>
 #include <string_view>
-#include "LuaSourceParserCommon.h"
-#include "TreeNode.h"
+#include "../../scripting/parser/ParseUtilities.h"
+#include "../../scripting/parser/SourceLocation.h"
+#include "../../scripting/parser/TreeNode.h"
 
 namespace ui {
+
+using namespace lua;
 
 // One element of an access chain such as `a.b:c(x)["d"]`.
 struct ChainLink

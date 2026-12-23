@@ -3,6 +3,7 @@
 #include <concepts>
 #include <type_traits>
 #include <unordered_set>
+#include <utility>
 
 template <typename...Ts> struct TypeList 
 {
@@ -526,6 +527,32 @@ concept UseableInUnorderedSet = requires { typename std::unordered_set<T>; };
 // NO CVREF
 template <typename T>
 concept NoCvRef = std::same_as<std::remove_cvref_t<T>, T>;
+
+// INT64 REPRESENTABLE
+template <typename T>
+concept Int64Representable = [] {
+	using U = std::remove_cv_t<T>;
+
+	constexpr bool is_pure_int =
+		std::integral<U> &&
+		!std::is_enum_v<U> &&
+		!std::same_as<U, bool> &&
+		!std::same_as<U, char> &&
+		!std::same_as<U, signed char> &&
+		!std::same_as<U, unsigned char> &&
+		!std::same_as<U, wchar_t> &&
+		!std::same_as<U, char8_t> &&
+		!std::same_as<U, char16_t> &&
+		!std::same_as<U, char32_t>;
+
+	if constexpr (!is_pure_int) {
+		return false;
+	}
+	else {
+		return std::in_range<std::int64_t>(std::numeric_limits<U>::min()) &&
+			std::in_range<std::int64_t>(std::numeric_limits<U>::max());
+	}
+}();
 
 // HAS ARITHMETIC OPERATOR CONCEPTS
 template <typename T, typename U>

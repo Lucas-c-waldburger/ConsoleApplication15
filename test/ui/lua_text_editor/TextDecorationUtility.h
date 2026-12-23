@@ -2,9 +2,7 @@
 #include "../../FeatureFlags.h"
 
 #if IMGUI_ENABLED
-#include "LuaSourceParser.h"
-#include "UtilityCommon.h"
-#include "../../deps/ImGuiColorTextEdit/TextEditor.h"
+#include "TextEditorResourceContext.h"
 
 namespace ui {
 
@@ -16,6 +14,12 @@ public:
 		IM_COL32(241, 241, 241, 255), // Property
 		IM_COL32(156, 220, 254, 255), // Variable
 		IM_COL32(62, 144, 214, 255), // Local
+		IM_COL32(78, 201, 176, 255), // UserTypeHint
+		IM_COL32(255, 128, 0, 255), // NumberHint
+		IM_COL32(255, 0, 255, 255), // StringHint
+		IM_COL32(255, 255, 0, 255), // BooleanHint
+		IM_COL32(255, 0, 0, 255), // TableHint
+		IM_COL32(255, 255, 255, 255), // FunctionHint
 	};
 
 	enum class UserPaletteIndex : uint8_t
@@ -23,29 +27,48 @@ public:
 		Function = 0,
 		Property = 1,
 		Variable = 2,
-		Local = 3
+		Local = 3,
+		UserTypeHint = 4,
+		NumberHint = 5,
+		StringHint = 6,
+		BooleanHint = 7,
+		TableHint = 8,
+		FunctionHint = 9
 	};
 
-	void Update(const LuaTextEditorResourceContext& ctx);
+	void Update(const TextEditorResourceContext& ctx);
 	void Reset(TextEditor& textEditor);
 
 private:
-	struct PendingError
+	struct PendingDiagnostic
 	{
-		SourceDocumentError error;
+		lua::Diagnostic diagnostic;
 		float cursorInRegionDelta = 0.0f;
 	};
 
-	void UpdateForNoChange(const LuaTextEditorResourceContext& ctx);
-	void UpdateForNewText(const LuaTextEditorResourceContext& ctx);
-	void UpdateForNewCursorPos(const LuaTextEditorResourceContext& ctx);
+	struct CoordinateSpan
+	{
+		TextEditor::Coordinates start;
+		TextEditor::Coordinates end;
+	};
 
-	void DrawDocumentErrorDecorations(const LuaSourceParser& parser, TextEditor& textEditor);
+	static CoordinateSpan ToCoordinateSpan(SourceLocation loc, const TextEditorResourceContext& ctx);
 
-	std::optional<PendingError> pendingError_;
-	size_t cursorBytePos_ = 0;
+	void UpdateForNoChange(const TextEditorResourceContext& ctx);
+	void UpdateForNewText(const TextEditorResourceContext& ctx);
+	void UpdateForNewCursorPos(const TextEditorResourceContext& ctx);
+
+	void HandlePendingDiagnostic(const TextEditorResourceContext& ctx);
+
+	void SetTypeHintTextColors(const TextEditorResourceContext& ctx);
+
+	void DrawDocumentDiagnosticDecorations(const TextEditorResourceContext& ctx);
+
+	void AddDiagnosticDecoration(const lua::Diagnostic& diagnostic, 
+								 const TextEditorResourceContext& ctx);
+
+	std::optional<PendingDiagnostic> pendingDiagnostic_;
 };
-
 
 } // ui
 

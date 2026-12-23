@@ -6,8 +6,8 @@
 #include <span>
 #include <string>
 #include <vector>
-#include "LuaSourceParser.h"
 #include "LuaResolver.h"
+#include "../../scripting/parser/TreePointers.h"
 
 namespace ui::lua {
 

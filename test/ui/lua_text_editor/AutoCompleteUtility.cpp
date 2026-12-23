@@ -1,96 +1,220 @@
 #include "AutoCompleteUtility.h"
 
 #if IMGUI_ENABLED
-#include <ctre/ctre.hpp>
 #include <ranges>
-#include "TSEditorBridge.h"
-#include "TextDecorationUtility.h"
 
 namespace ui {
 
 namespace {
 
-constexpr std::string_view GetRawTypeName(std::string_view typeNameWithCvRefQualifiers)
+struct OptionTypeTag
 {
-	static constexpr auto regex = ctll::fixed_string{
-		R"(^\s*(?:const\s+)?(?<type>[A-Za-z_][A-Za-z0-9_]*)(?:\s+const)?\s*[&*]?\s*$)"
-	};
-
-	auto match = ctre::match<regex>(typeNameWithCvRefQualifiers);
-	if (!match)
-	{
-		return {};
-	}
-
-	return match.get<"type">().to_view();
-}
-
-bool DoesAutoFillSelectionHaveArguments(std::string_view autoFillStr,
-										const ParsedLuaUserTypeInfo& userTypeInfo)
-{
-	if (autoFillStr.empty())
-	{
-		return false;
-	}
-	if (auto dataIdx = userTypeInfo.GetDataIndex(GetRawTypeName(autoFillStr)); 
-		dataIdx.IsValid())
-	{
-		return !userTypeInfo.GetAllUserTypeFieldArgumentTypeIds()[dataIdx].empty();
-	}
-
-	return false;
-}
+	static constexpr std::string_view kFunc = "func";
+	static constexpr std::string_view kUser = "user";
+	static constexpr std::string_view kBool = "bool";
+	static constexpr std::string_view kString = "string";
+	static constexpr std::string_view kTable = "table";
+	static constexpr std::string_view kNumber = "number";
+};
 
 } // unnamed
 
-bool AutoCompleteUtility::Draw(LuaTextEditorResourceContext& ctx)
+/** @defgroup FillOptionsPopup @{ */ 
+
+using FillOptionsPopup = AutoCompleteUtility::FillOptionsPopup;
+
+void FillOptionsPopup::SetInitialPopupSize()
 {
+	auto longestOption = std::ranges::max_element(options,
+		[](const auto& a, const auto& b) { return a.name < b.name; });
+
+	const auto& style = ImGui::GetStyle();
+
+	popupSize = ImVec2(
+		ImGui::CalcTextSize(longestOption->name.data(),
+							longestOption->name.data() + longestOption->name.size()).x +
+							style.WindowPadding.x * 2.0f, 100.0f
+	);
+}
+
+void FillOptionsPopup::SetInitialPopupPosition(const TextEditorResourceContext& ctx)
+{
+	const auto [screenX, screenY] = ctx.cursor.screenPos;
+
+	popupPos = ImVec2(screenX, screenY +
+					  ImGui::GetTextLineHeightWithSpacing() *
+					  ctx.textEditor.GetLineSpacing());
+
+	lastScrollPos = ctx.textEditor.GetScroll();
+	lastWindowMin = ctx.textEditor.GetWindowMin();
+}
+
+void FillOptionsPopup::UpdatePopupPosition(const TextEditorResourceContext& ctx)
+{
+	const auto currentScroll = ctx.textEditor.GetScroll();
+	const auto currentWindowMin = ctx.textEditor.GetWindowMin();
+
+	popupPos.x -= (currentScroll.x - lastScrollPos.x);
+	popupPos.y -= (currentScroll.y - lastScrollPos.y);
+
+	popupPos.x += (currentWindowMin.x - lastWindowMin.x);
+	popupPos.y += (currentWindowMin.y - lastWindowMin.y);
+
+	lastScrollPos = currentScroll;
+	lastWindowMin = currentWindowMin;
+}
+
+bool FillOptionsPopup::IsPopupInsideWindowBounds(const TextEditorResourceContext& ctx) const
+{
+	const ImVec2 windowMin = ctx.textEditor.GetWindowMin();
+	const ImVec2 windowMax = ctx.textEditor.GetWindowMax();
+
+	const ImVec2 popupMin = popupPos;
+	const ImVec2 popupMax = ImVec2(
+		popupMin.x + popupSize.x,
+		popupMin.y + popupSize.y
+	);
+
+	return popupMin.x >= windowMin.x &&
+		   popupMin.y >= windowMin.y &&
+		   popupMax.x <= windowMax.x &&
+		   popupMax.y <= windowMax.y;
+}
+
+void FillOptionsPopup::SetOptions(std::vector<lua::CompletionItem>&& opts)
+{
+	options = std::move(opts);
+	selectedIndex = (options.empty()) ? 0 : std::min(selectedIndex, options.size() - 1);
+}
+
+void FillOptionsPopup::NextOption()
+{
+	selectedIndex = (selectedIndex + 1) % options.size();
+}
+
+void FillOptionsPopup::PrevOption()
+{
+	selectedIndex = (selectedIndex + options.size() - 1) % options.size();
+}
+
+void FillOptionsPopup::Clear()
+{
+	options.clear();
+	selectedIndex = 0;
+	popupSize = {};
+	popupPos = {};
+	lastScrollPos = {};
+	lastWindowMin = {};
+}
+/** @} */
+
+/** @defgroup AutoCompleteUtility @{ */
+
+void AutoCompleteUtility::Update(const TextEditorResourceContext& ctx)
+{
+	if (ctx.textEditor.IsTextChanged())
+	{
+		UpdateForNewText(ctx);
+	}
+	else if (ctx.textEditor.IsCursorPositionChanged())
+	{
+		UpdateForNewCursorPos(ctx);
+	}
+
+	if (fillOptionsPopup_.HasSelection())
+	{
+		OverrideTextEditorKeyInputs(ctx);
+	}
+}
+
+void AutoCompleteUtility::UpdateForNewText(const TextEditorResourceContext& ctx)
+{
+	Reset(ctx.textEditor);
+
+	auto newOptions = ctx.document.CompletionsAt(ctx.cursor.byteOffset, 
+												 ctx.userTypeInfo);
+
+	stateFlags_ |= StateFlags::FillOptionsRegenerated;
+
+	if (newOptions.items.empty())
+	{
+		return;
+	}
+
+	completionArea_ = { newOptions.prefixStart, ctx.cursor.byteOffset };
+
+	fillOptionsPopup_.SetOptions(std::move(newOptions.items));
+	fillOptionsPopup_.SetInitialPopupSize();
+	fillOptionsPopup_.SetInitialPopupPosition(ctx);
+
+	if (SetGhostTextFromCurrentSelection(ctx) && !ImGui::IsPopupOpen(FillOptionsPopup::kPopupName))
+	{
+		ImGui::OpenPopup(FillOptionsPopup::kPopupName);
+	}
+}
+
+void AutoCompleteUtility::UpdateForNewCursorPos(const TextEditorResourceContext& ctx)
+{
+	if (fillOptionsPopup_.HasSelection())
+	{
+		if (!completionArea_.Contains(ctx.cursor.byteOffset))
+		{
+			Reset(ctx.textEditor);
+		}
+	}
+
+	if (!fillOptionsPopup_.HasSelection())
+	{
+		assert(!ctx.textEditor.IsGhostTextVisible());
+
+		UpdateForNewText(ctx);
+	}
+}
+
+bool AutoCompleteUtility::Draw(const TextEditorResourceContext& ctx)
+{
+	static constexpr ImGuiWindowFlags popupFlags =
+		//ImGuiWindowFlags_NoFocusOnAppearing |
+		ImGuiWindowFlags_NoNav |
+		ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_NoMove;
+
 	if (ctx.textEditor.IsReadOnly() || !ctx.textEditor.IsGhostTextVisible())
 	{
 		ctx.textEditor.SetAllKeysHandled(true);
 
 		return false;
 	}
-	if (!autoCompleteFillOptionsPopup_.IsPopupInsideWindowBounds(ctx))
+
+	fillOptionsPopup_.UpdatePopupPosition(ctx);
+	if (!fillOptionsPopup_.IsPopupInsideWindowBounds(ctx))
 	{
 		Reset(ctx.textEditor);
 
 		return false;
 	}
 
-	OverrideTextEditorKeyInputs(ctx.textEditor);
+	assert(fillOptionsPopup_.selectedIndex < fillOptionsPopup_.options.size());
+	assert((fillOptionsPopup_.popupSize.x > 0.0f && fillOptionsPopup_.popupSize.y > 0.0f));
 
-	assert(autoCompleteFillOptionsPopup_.selectedIndex < 
-		   autoCompleteFillOptionsPopup_.options.size());
-	assert((autoCompleteFillOptionsPopup_.popupMenuItemSize.x > 0.0f && 
-		    autoCompleteFillOptionsPopup_.popupMenuItemSize.y > 0.0f));
+	ImGui::SetNextWindowSize(fillOptionsPopup_.popupSize, ImGuiCond_Appearing);
+	ImGui::SetNextWindowPos(fillOptionsPopup_.popupPos, ImGuiCond_Always);
 
-	autoCompleteFillOptionsPopup_.UpdatePopupPosition(ctx);
-
-	ImGui::SetNextWindowSize(autoCompleteFillOptionsPopup_.popupMenuItemSize, ImGuiCond_Appearing);
-	ImGui::SetNextWindowPos(autoCompleteFillOptionsPopup_.popupMenuItemPos, ImGuiCond_Always);
-
-	static constexpr ImGuiWindowFlags popupFlags =
-		ImGuiWindowFlags_NoFocusOnAppearing |
-		ImGuiWindowFlags_NoNav |
-		ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoMove;
-
-	size_t prevSelectionIndex = autoCompleteFillOptionsPopup_.selectedIndex;
+	size_t prevSelectionIndex = fillOptionsPopup_.selectedIndex;
 	bool committed = false;
 
-	if (ImGui::BeginPopup("AutoCompletePopup", popupFlags))
+	if (ImGui::BeginPopup(FillOptionsPopup::kPopupName, popupFlags))
 	{
-		for (size_t i = 0; i < autoCompleteFillOptionsPopup_.options.size(); ++i)
+		for (size_t i = 0; i < fillOptionsPopup_.options.size(); ++i)
 		{
 			ImGui::PushID(static_cast<int>(i));
 
-			const bool selected = i == autoCompleteFillOptionsPopup_.selectedIndex;
+			const bool selected = i == fillOptionsPopup_.selectedIndex;
 
-			if (ImGui::MenuItem(autoCompleteFillOptionsPopup_.options[i].text.c_str(), 
-								nullptr, selected))
+			if (ImGui::MenuItem(fillOptionsPopup_.options[i].name.c_str(),
+				nullptr, selected))
 			{
-				autoCompleteFillOptionsPopup_.selectedIndex = i;
+				fillOptionsPopup_.selectedIndex = i;
 				committed = true;
 
 				ImGui::CloseCurrentPopup();
@@ -104,23 +228,19 @@ bool AutoCompleteUtility::Draw(LuaTextEditorResourceContext& ctx)
 
 	if (committed || ImGui::IsKeyPressed(ImGuiKey_Tab))
 	{
-		assert(autoCompleteFillOptionsPopup_.selectedIndex <
-			   autoCompleteFillOptionsPopup_.options.size());
+		assert(fillOptionsPopup_.selectedIndex < fillOptionsPopup_.options.size());
 
 		if (committed)
 		{
-			SetGhostTextFromCurrentSelection(ctx.textEditor);
+			SetGhostTextFromCurrentSelection(ctx);
 		}
 
-		using Option = AutoCompleteFillOptionsPopup::Option;
+		const auto& option = fillOptionsPopup_.options[fillOptionsPopup_.selectedIndex];
 
-		const auto& option = autoCompleteFillOptionsPopup_.
-			options[autoCompleteFillOptionsPopup_.selectedIndex];
-
-		if (option.flags & Option::IsMethod)
+		if (option.kind == lua::CompletionItem::Kind::Method || 
+			option.typeId == kNativeFunctionLuaTypeId)
 		{
-			const int cursorBackPlacement = (option.flags & Option::HasArguments) ? 1 : 0;
-			ctx.textEditor.CommitGhostText("()", cursorBackPlacement);
+			ctx.textEditor.CommitGhostText("()", 1);
 		}
 		else
 		{
@@ -137,34 +257,40 @@ bool AutoCompleteUtility::Draw(LuaTextEditorResourceContext& ctx)
 	if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
 		ImGui::IsKeyPressed(ImGuiKey_Escape))
 	{
-		ctx.textEditor.ClearGhostText();
 		Reset(ctx.textEditor);
 
 		return true;
 	}
 	else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
 	{
-		--autoCompleteFillOptionsPopup_;
+		fillOptionsPopup_.PrevOption();
 	}
 	else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 	{
-		++autoCompleteFillOptionsPopup_;
+		fillOptionsPopup_.NextOption();
 	}
 
-	const bool newSelectionMadeViaArrowKeys = 
+	const bool newSelectionMadeViaArrowKeys =
 		ctx.textEditor.IsGhostTextVisible() &&
 		((stateFlags_ & StateFlags::FillOptionsRegenerated) == 0) &&
-		prevSelectionIndex != autoCompleteFillOptionsPopup_.selectedIndex;
+		prevSelectionIndex != fillOptionsPopup_.selectedIndex;
 
 	if (newSelectionMadeViaArrowKeys)
 	{
-		SetGhostTextFromCurrentSelection(ctx.textEditor);
+		SetGhostTextFromCurrentSelection(ctx);
 	}
 
 	return false;
 }
 
-void AutoCompleteUtility::Cleanup(LuaTextEditorResourceContext& ctx)
+void AutoCompleteUtility::Reset(TextEditor& textEditor)
+{
+	textEditor.ClearGhostText();
+	fillOptionsPopup_.Clear();
+	completionArea_ = {};
+}
+
+void AutoCompleteUtility::Cleanup(const TextEditorResourceContext& ctx)
 {
 	ctx.textEditor.SetAllKeysHandled(true);
 
@@ -176,335 +302,37 @@ void AutoCompleteUtility::Cleanup(LuaTextEditorResourceContext& ctx)
 	stateFlags_ = 0;
 }
 
-const ObjectFieldAutoCompleteData& 
-AutoCompleteUtility::ReparseAutoCompleteData(std::string_view newSource, const TextEditor& textEditor)
+bool AutoCompleteUtility::SetGhostTextFromCurrentSelection(const TextEditorResourceContext& ctx)
 {
-	lastAutoCompleteData_ = {};
-
-	const auto cursorByteOffset = TextPositionToByteOffset(newSource,
-														   textEditor.GetCursorPosition(),
-														   textEditor.GetTabSize());
-	if (cursorByteOffset <= newSource.size())
+	if (!fillOptionsPopup_.HasSelection())
 	{
-		lastAutoCompleteData_ = ObjectFieldAutoCompleteData::Parse(newSource, cursorByteOffset);
+		return false;
 	}
 
-	return lastAutoCompleteData_;
+	const auto& selection = fillOptionsPopup_.options[fillOptionsPopup_.selectedIndex];
+
+	const size_t existingLen = std::min(selection.name.size(),
+										completionArea_.end - completionArea_.start);
+
+	auto ghostText = std::string_view{ selection.name }.substr(existingLen);
+
+	const auto pos = (ctx.textEditor.IsGhostTextVisible())
+		? ctx.textEditor.GetGhostText().position
+		: ctx.cursor.editorCoords;
+
+	ctx.textEditor.SetGhostText(pos, ghostText);
+
+	return true;
 }
 
-void AutoCompleteUtility::Update(LuaTextEditorResourceContext& ctx)
+void AutoCompleteUtility::OverrideTextEditorKeyInputs(const TextEditorResourceContext& ctx)
 {
-	if (ctx.textEditor.IsTextChanged())
-	{
-		UpdateForNewText(ctx);
-	}
-	else if (ctx.textEditor.IsCursorPositionChanged())
-	{
-		UpdateForNewCursorPos(ctx);
-	}
+	ctx.textEditor.SetKeyHandled(TextEditor::HandledKeys::Tab, false);
+	ctx.textEditor.SetKeyHandled(TextEditor::HandledKeys::UpArrow, false);
+	ctx.textEditor.SetKeyHandled(TextEditor::HandledKeys::DownArrow, false);
 }
 
-void AutoCompleteUtility::UpdateForNewText(LuaTextEditorResourceContext& ctx)
-{
-	Reparse(ctx);
-
-	if (lastAutoCompleteData_.IsValid() && autoCompleteFillOptionsPopup_.HasSelection())
-	{
-		SetGhostTextFromCurrentSelection(ctx.textEditor);
-
-		ImGui::OpenPopup("AutoCompletePopup");
-	}
-}
-
-void AutoCompleteUtility::UpdateForNewCursorPos(LuaTextEditorResourceContext& ctx)
-{
-	const auto cursorByteOffset = GetCursorByteOffset(ctx);
-
-	if (ctx.textEditor.IsGhostTextVisible() &&
-		CursorInsideGhostTextRange(cursorByteOffset, ctx, lastAutoCompleteData_))
-	{
-		return;
-	}
-
-	UpdateForNewText(ctx);
-}
-
-ParsedLuaUserTypeInfo::DataIndex
-AutoCompleteUtility::GetUserTypeDataIndexForCurrentParameter(size_t cursorByteOffset,
-	const ObjectFieldAutoCompleteData& autoCompleteData, const LuaTextEditorResourceContext& ctx)
-{
-	assert(cursorByteOffset <= ctx.parser.GetSourceString().size());
-	assert(autoCompleteData.IsValid());
-
-	const auto& parsedDoc = ctx.parser.GetSourceDocument();
-
-	auto fnBlock = std::ranges::find_if(parsedDoc.functionBlocks, 
-		[cursorByteOffset](const auto& fnBlock) { 
-			return cursorByteOffset >= fnBlock.location.start &&
-				   cursorByteOffset <= fnBlock.location.end;
-		});
-
-	if (fnBlock == parsedDoc.functionBlocks.end())
-	{
-		// not in a function block
-		return {};
-	}
-
-	if (fnBlock->parameterNames.size() != fnBlock->parameterTypes.size())
-	{
-		// function block has mismatched parameter names and types
-		return {};
-	}
-
-	const auto paramName = autoCompleteData.GetParameterName(ctx.parser.GetSourceString());
-
-	for (size_t i = 0; i < fnBlock->parameterNames.size(); ++i)
-	{
-		if (fnBlock->parameterNames[i] != paramName)
-		{
-			continue;
-		}
-
-		const auto rawTypeName = GetRawTypeName(fnBlock->parameterTypes[i]);
-		if (rawTypeName.empty())
-		{
-			continue;
-		}
-
-		const auto userTypeDataIdx = ctx.userTypeInfo.GetDataIndex(rawTypeName);
-		if (userTypeDataIdx.IsValid())
-		{
-			return userTypeDataIdx;
-		}
-	}
-
-	return {};
-}
-
-void AutoCompleteUtility::OverrideTextEditorKeyInputs(TextEditor& textEditor)
-{
-	textEditor.SetKeyHandled(TextEditor::HandledKeys::Tab, false);
-	textEditor.SetKeyHandled(TextEditor::HandledKeys::UpArrow, false);
-	textEditor.SetKeyHandled(TextEditor::HandledKeys::DownArrow, false);
-}
-
-void AutoCompleteUtility::SetGhostTextFromCurrentSelection(TextEditor& textEditor)
-{
-	assert(autoCompleteFillOptionsPopup_.HasSelection());
-	assert(lastAutoCompleteData_.IsValid());
-
-	const auto& option = 
-		autoCompleteFillOptionsPopup_.options[autoCompleteFillOptionsPopup_.selectedIndex];
-
-	const size_t existingLen = std::min(
-		option.text.size(),
-		lastAutoCompleteData_.expressionEndByte - lastAutoCompleteData_.expressionStartByte);
-
-	auto ghostText = std::string_view{ option.text }.substr(existingLen);
-
-	const auto pos = (textEditor.IsGhostTextVisible())
-		? textEditor.GetGhostText().position
-		: textEditor.GetCursorPosition();
-
-	textEditor.SetGhostText(pos, ghostText);
-}
-
-void AutoCompleteUtility::Reparse(LuaTextEditorResourceContext& ctx)
-{
-	Reset(ctx.textEditor);
-
-	const auto cursorByteOffset = GetCursorByteOffset(ctx);
-	if (cursorByteOffset > ctx.parser.GetSourceString().size())
-	{
-		return;
-	}
-
-	auto autoCompData = MakeAutoCompleteRegionData(cursorByteOffset, ctx);
-	if (!autoCompData.IsValid())
-	{
-		return;
-	}
-
-	const auto userTypeDataIdx = GetUserTypeDataIndexForCurrentParameter(cursorByteOffset,
-																		 autoCompData, ctx);
-	if (!userTypeDataIdx)
-	{
-		return;
-	}
-
-	auto fillOptions = GetUpdatedFillOptions(cursorByteOffset, autoCompData, 
-											 userTypeDataIdx, ctx);
-
-	stateFlags_ |= StateFlags::FillOptionsRegenerated;
-
-	if (fillOptions.empty())
-	{
-		return;
-	}
-
-	autoCompleteFillOptionsPopup_.AssignOptions(std::move(fillOptions));
-	autoCompleteFillOptionsPopup_.SetInitialPopupSize();
-	autoCompleteFillOptionsPopup_.SetInitialPopupPosition(autoCompData, ctx);
-
-	lastAutoCompleteData_ = std::move(autoCompData);
-}
-
-auto AutoCompleteUtility::GetUpdatedFillOptions(
-	size_t cursorByteOffset, 
-	const ObjectFieldAutoCompleteData& autoCompleteData,
-	ParsedLuaUserTypeInfo::DataIndex userTypeDataIdx,
-	const LuaTextEditorResourceContext& ctx) -> std::vector<AutoCompleteFillOptionsPopup::Option>
-{
-	using Option = AutoCompleteFillOptionsPopup::Option;
-
-	assert(userTypeDataIdx);
-	assert(userTypeDataIdx < ctx.userTypeInfo.GetAllUserTypeFieldNames().size());
-
-	const auto& userTypeFieldNames = ctx.userTypeInfo.GetAllUserTypeFieldNames()[userTypeDataIdx];
-	const auto& userTypeMemberKinds = ctx.userTypeInfo.GetAllUserTypeFieldMemberKinds()[userTypeDataIdx];
-	const auto& userTypeArgumentTypeIds = ctx.userTypeInfo.GetAllUserTypeFieldArgumentTypeIds()[userTypeDataIdx];
-
-	assert(userTypeFieldNames.size() == userTypeMemberKinds.size());
-	assert(userTypeFieldNames.size() == userTypeArgumentTypeIds.size());
-
-	if (userTypeFieldNames.empty())
-	{
-		return {};
-	}
-
-	const auto fullExpr = autoCompleteData.GetFullExpressionText(ctx.parser.GetSourceString());
-	const auto partialExpr = autoCompleteData.GetPartialExpressionText(ctx.parser.GetSourceString(),
-																	   cursorByteOffset);
-	std::vector<Option> fillOptions;
-
-	for (size_t i = 0; i < userTypeFieldNames.size(); ++i)
-	{
-		if (autoCompleteData.MemberKindMatchesAccessor(userTypeMemberKinds[i]))
-		{
-			const auto& fieldName = userTypeFieldNames[i];
-
-			if (fieldName.starts_with(partialExpr))
-			{
-				if (fieldName == fullExpr)
-				{
-					// already valid expression, turn off autocomplete
-					return {};
-				}
-
-				auto& newOption = fillOptions.emplace_back(fieldName);
-				if (IsMemberKindMethodAccessed(userTypeMemberKinds[i]))
-				{
-					newOption.flags |= Option::IsMethod;
-
-					if (!userTypeArgumentTypeIds[i].empty())
-					{
-						newOption.flags |= Option::HasArguments;
-					}
-				}
-			}
-		}
-	}
-
-	std::ranges::sort(fillOptions, [](const auto& a, const auto& b) {
-		return a.text < b.text;
-	});
-
-	return fillOptions;
-}
-
-ObjectFieldAutoCompleteData
-AutoCompleteUtility::MakeAutoCompleteRegionData(size_t cursorByteOffset, const LuaTextEditorResourceContext& ctx)
-{
-	return ObjectFieldAutoCompleteData::Parse(ctx.parser.GetSourceString(), cursorByteOffset);
-}
-
-void AutoCompleteUtility::Reset(TextEditor& textEditor)
-{
-	autoCompleteFillOptionsPopup_.Clear();
-	lastAutoCompleteData_ = {};
-	textEditor.ClearGhostText();
-}
-
-const ObjectFieldAutoCompleteData& AutoCompleteUtility::GetAutoCompleteRegionData() const noexcept
-{
-	return lastAutoCompleteData_;
-}
-
-size_t AutoCompleteUtility::GetCursorByteOffset(const LuaTextEditorResourceContext& ctx)
-{
-	return TextPositionToByteOffset(ctx.parser.GetSourceString(),
-								    ctx.textEditor.GetCursorPosition(),
-								    ctx.textEditor.GetTabSize());
-}
-
-bool AutoCompleteUtility::CursorInsideGhostTextRange(size_t cursorByteOffset, const LuaTextEditorResourceContext& ctx,
-												     const ObjectFieldAutoCompleteData& autoCompleteData)
-{
-	if (!ctx.textEditor.IsGhostTextVisible())
-	{
-		return true;
-	}
-
-	// check if cursor backed up to before the ':'/'.', or ahead of the non-ghost text expr
-	return cursorByteOffset <= ctx.parser.GetSourceString().size() &&
-		   cursorByteOffset > autoCompleteData.parameterEndByte &&
-		   cursorByteOffset <= autoCompleteData.expressionEndByte;
-}
-
-void AutoCompleteUtility::AutoCompleteFillOptionsPopup::SetInitialPopupSize()
-{
-	auto longestOption = std::ranges::max_element(options,
-		[](const auto& a, const auto& b) { return a.text.size() < b.text.size(); });
-
-	const auto& style = ImGui::GetStyle();
-
-	popupMenuItemSize = ImVec2(
-		ImGui::CalcTextSize(longestOption->text.data(), 
-							longestOption->text.data() + longestOption->text.size()).x +
-		style.WindowPadding.x * 2.0f, 100.0f);
-}
-
-void AutoCompleteUtility::AutoCompleteFillOptionsPopup::SetInitialPopupPosition(
-	const ObjectFieldAutoCompleteData& autoCompleteData, const LuaTextEditorResourceContext& ctx)
-{
-	const auto accessorScreenPos = autoCompleteData.GetAccessorScreenPos(ctx.parser.GetSourceString(),
-																		 ctx.textEditor);
-
-	popupMenuItemPos = ImVec2(accessorScreenPos.x, accessorScreenPos.y +
-							  ImGui::GetTextLineHeightWithSpacing() * 
-							  ctx.textEditor.GetLineSpacing());
-
-	lastScrollPos = ctx.textEditor.GetScroll();
-}
-
-void AutoCompleteUtility::AutoCompleteFillOptionsPopup::UpdatePopupPosition(
-	const LuaTextEditorResourceContext& ctx)
-{
-	const auto currentScroll = ctx.textEditor.GetScroll();
-
-	popupMenuItemPos.x -= (currentScroll.x - lastScrollPos.x);
-	popupMenuItemPos.y -= (currentScroll.y - lastScrollPos.y);
-
-	lastScrollPos = currentScroll;
-}
-
-bool AutoCompleteUtility::AutoCompleteFillOptionsPopup::IsPopupInsideWindowBounds(
-	const LuaTextEditorResourceContext& ctx) const
-{
-	const ImVec2 windowMin = ctx.textEditor.GetWindowMin();
-	const ImVec2 windowMax = ctx.textEditor.GetWindowMax();
-
-	const ImVec2 popupMin = popupMenuItemPos;
-	const ImVec2 popupMax = ImVec2(
-		popupMin.x + popupMenuItemSize.x,
-		popupMin.y + popupMenuItemSize.y
-	);
-
-	return popupMin.x >= windowMin.x &&
-		   popupMin.y >= windowMin.y &&
-		   popupMax.x <= windowMax.x &&
-		   popupMax.y <= windowMax.y;
-}
+/** @} */
 
 } // ui
 

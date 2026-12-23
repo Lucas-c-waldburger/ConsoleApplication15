@@ -1,6 +1,6 @@
 #include "../CatchUtils.h"
 #include "../../ui/lua_text_editor/LuaBinder.h"
-#include "../../ui/lua_text_editor/LuaSourceParser.h"
+#include "../../scripting/parser/TreePointers.h"
 
 #if IMGUI_ENABLED
 

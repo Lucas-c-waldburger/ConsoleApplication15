@@ -5,13 +5,9 @@
 #include "../../deps/ImGuiColorTextEdit/TextEditor.h"
 #include "../../core/Result.h"
 #include "../../core/commonObjects.h"
-//#include "LuaSourceParser.h"
-//#include "AutoCompleteUtility.h"
-//#include "TextDecorationUtility.h"
-
 #include "LuaDocument.h"
-#include "AutoCompleteUtility2.h"
-#include "TextDecorationUtility2.h"
+#include "AutoCompleteUtility.h"
+#include "TextDecorationUtility.h"
 
 class ParsedLuaUserTypeInfo;
 
@@ -48,16 +44,14 @@ public:
 
 	std::string GetText() const { return textEditor_.GetText(); }
 
-	//LuaSourceParser& GetParser() noexcept { return parser_; }
 	TextEditor& GetTextEditor() noexcept { return textEditor_; }
 
 private:
 	TextEditor textEditor_;
-	//LuaSourceParser parser_;
 	lua::Document document_;
 	std::string loadedFilepath_;
-	AutoCompleteUtility2 autoCompleteUtility_;
-	TextDecorationUtility2 textDecorationUtility_;
+	AutoCompleteUtility autoCompleteUtility_;
+	TextDecorationUtility textDecorationUtility_;
 };
 
 

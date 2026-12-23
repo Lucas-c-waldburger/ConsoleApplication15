@@ -16,8 +16,8 @@ namespace {
 LuaTextEditor::LuaTextEditor()
 {
     textEditor_.SetLanguageDefinition(TextEditor::LanguageDefinition::Lua());
-	textEditor_.SetUserPalette<TextDecorationUtility2::UserPaletteIndex>(
-        TextDecorationUtility2::kUserPalette);
+	textEditor_.SetUserPalette<TextDecorationUtility::UserPaletteIndex>(
+        TextDecorationUtility::kUserPalette);
     textEditor_.SetImGuiChildIgnored(true);
 }
 

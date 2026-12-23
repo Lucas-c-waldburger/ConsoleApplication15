@@ -1,6 +1,8 @@
 #include "LuaBinder.h"
 
 #if IMGUI_ENABLED
+#include "../../scripting/parser/NodeName.h"
+#include "../../scripting/parser/TreeNode.h"
 #include <algorithm>
 #include <format>
 #include <limits>
@@ -273,7 +275,7 @@ public:
 
     void VisitVariableDeclaration(const TreeNode& node)
     {
-        const bool isGlobal = node.GetChild(0).GetText() == kGlobalName;
+        const bool isGlobal = node.GetChild(0).GetText() == NodeName::kGlobal;
         const auto kind = isGlobal ? SymbolKind::Global : SymbolKind::Local;
 
         TreeNode nameList;
@@ -337,8 +339,8 @@ public:
     void VisitFunctionDeclaration(const TreeNode& node)
     {
         const auto keyword = node.GetChild(0).GetText();
-        const bool isLocal = keyword == kLocalName;
-        const bool isGlobal = keyword == kGlobalName;
+        const bool isLocal = keyword == NodeName::kLocal;
+        const bool isGlobal = keyword == NodeName::kGlobal;
         const auto nameNode = node.GetChildField("name");
 
         if (!nameNode)
