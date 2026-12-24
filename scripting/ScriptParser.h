@@ -32,23 +32,90 @@ DecomposeComponentSchemaInstanceID(ComponentSchemaInstanceID id)
 inline constexpr ComponentSchemaInstanceID 
 ComposeComponentSchemaInstanceID(uint32_t index, uint8_t generation)
 {
-	return index | (static_cast<ComponentSchemaInstanceID>(generation + 1) << 24);
-}
-
-inline constexpr ComponentSchemaInstanceID
-IncrementComponentSchemaInstanceIDGeneration(ComponentSchemaInstanceID id)
-{
-	const auto [idx, gen] = DecomposeComponentSchemaInstanceID(id);
-	if (gen >= std::numeric_limits<uint8_t>::max())
-	{
-		return Null<ComponentSchemaInstanceID>();
-	}
-	return ComposeComponentSchemaInstanceID(gen + 1, idx);
+	return index | (static_cast<ComponentSchemaInstanceID>(generation) << 24);
 }
 
 inline constexpr uint8_t GetComponentSchemaInstanceGeneration(ComponentSchemaInstanceID id)
 {
 	return static_cast<uint8_t>(id >> 24);
+}
+
+inline constexpr uint32_t Pack32From_8_24(uint8_t high, uint32_t low) noexcept
+{
+	return (static_cast<uint32_t>(high) << 24) | (low & 0x00FFFFFF);
+}
+
+inline constexpr std::pair<uint8_t, uint32_t> Unpack32To_8_24(uint32_t packed) noexcept
+{
+	return std::make_pair(static_cast<uint8_t>(packed >> 24), packed & 0x00FFFFFF);
+}
+
+inline constexpr uint8_t ExtractPacked64_High8(uint64_t packed) noexcept
+{
+	return static_cast<uint8_t>(packed >> 56);
+}
+
+inline constexpr uint8_t ExtractPacked32_High8(uint32_t packed) noexcept
+{
+	return static_cast<uint8_t>(packed >> 24);
+}
+
+inline constexpr uint32_t ExtractPacked64_Low32(uint64_t packed) noexcept
+{
+	return static_cast<uint32_t>(packed);
+}
+
+inline constexpr uint8_t ExtractPacked64_Mid8(uint64_t packed) noexcept
+{
+	return static_cast<uint8_t>((packed >> 24) & 0xFFULL);
+}
+
+inline constexpr uint32_t ExtractPacked32_Low24(uint32_t packed) noexcept
+{
+	return packed & 0x00FFFFFFU;
+}
+
+inline constexpr uint64_t Pack64From_8_8_24(uint8_t high, uint8_t mid, uint32_t low) noexcept
+{
+	return (static_cast<uint64_t>(high) << 56) | 
+		    static_cast<uint64_t>(Pack32From_8_24(mid, low));
+}
+
+inline constexpr uint64_t Pack64From_8_32(uint8_t high, uint32_t low) noexcept
+{
+	return (static_cast<uint64_t>(high) << 56) | static_cast<uint64_t>(low);
+}
+
+inline constexpr uint64_t SetPacked64_Low32(uint64_t packed, uint32_t low) noexcept
+{
+	return (packed & 0xFFFFFFFF00000000ULL) | static_cast<uint64_t>(low);
+}
+
+inline constexpr uint64_t SetPacked64_Low32Max(uint64_t packed) noexcept
+{
+	return SetPacked64_Low32(packed, std::numeric_limits<uint32_t>::max());
+}
+
+inline constexpr bool CheckPacked64_Low32Max(uint64_t packed) noexcept
+{
+	return ExtractPacked64_Low32(packed) == std::numeric_limits<uint32_t>::max();
+}
+
+inline constexpr uint32_t IncrementPacked32_High8(uint32_t packed) noexcept
+{
+	auto [high, low] = Unpack32To_8_24(packed);
+	
+	return (high >= std::numeric_limits<uint8_t>::max())
+		? packed
+		: Pack32From_8_24(high + 1, low);
+}
+
+inline constexpr uint64_t IncrementPacked64_High8(uint32_t packed) noexcept
+{
+	auto high = ExtractPacked64_High8(packed);
+	return (high >= std::numeric_limits<uint8_t>::max())
+		? packed
+		: Pack64From_8_32(high + 1, ExtractPacked64_Low32(packed));
 }
 
 constexpr size_t GetFieldValueTypeIndex(uint32_t typeId)
@@ -90,160 +157,7 @@ using ComponentSchemaFieldAssignableTypes = std::tuple<
 template <typename T>
 concept SomeComponentSchemaFieldHeldType = type_in_tuple_v<T, ComponentSchemaFieldHeldTypes>;
 
-struct SchemaFieldAccessKey
-{
-	uint32_t fieldIndex = Null<size_t>();
-	uint32_t columnIndex = Null<uint32_t>();
-	uint32_t valueIndex = Null<uint32_t>();
-	constexpr bool operator!() const noexcept 
-	{ 
-		return fieldIndex == Null<size_t>() || 
-			   columnIndex == Null<size_t>() || 
-			   valueIndex == Null<size_t>(); 
-	}
-};
-
 struct ComponentSchemaInfo
-{
-	std::vector<std::string> schemaNames;
-	std::vector<std::vector<std::string>> fieldNames;
-	std::vector<std::vector<uint32_t>> fieldTypes;
-	std::vector<std::vector<uint32_t>> columnIndices;
-
-	void Clear()
-	{
-		schemaNames.clear();
-		fieldNames.clear();
-		fieldTypes.clear();
-		columnIndices.clear();
-	}
-
-	void Reset()
-	{
-		std::vector<std::string>{}.swap(schemaNames);
-		std::vector<std::vector<std::string>>{}.swap(fieldNames);
-		std::vector<std::vector<uint32_t>>{}.swap(fieldTypes);
-		std::vector<std::vector<uint32_t>>{}.swap(columnIndices);
-	}
-
-	size_t SchemaCount() const
-	{
-		const auto sz = schemaNames.size();
-		assert(sz == fieldNames.size());
-		assert(sz == fieldTypes.size());
-		assert(sz == columnIndices.size());
-
-		return sz;
-	}
-
-	ComponentSchemaID AddSchema(std::string_view schemaName)
-	{
-		assert(schemaNames.size() < static_cast<size_t>(Null<ComponentSchemaID>()));
-		const auto schemaId = static_cast<ComponentSchemaID>(schemaNames.size());
-
-		schemaNames.emplace_back(schemaName);
-		fieldNames.emplace_back();
-		fieldTypes.emplace_back();
-		columnIndices.emplace_back();
-
-		return schemaId;
-	}
-
-	size_t AddField(ComponentSchemaID schemaId, std::string_view fieldName, 
-					uint32_t fieldType, uint32_t colIndex)
-	{
-		const auto schemaIndex = static_cast<size_t>(schemaId);
-		if (schemaIndex >= schemaNames.size())
-		{
-			return Null<size_t>();
-		}
-
-		fieldNames[schemaIndex].emplace_back(fieldName);
-		fieldTypes[schemaIndex].emplace_back(fieldType);
-		columnIndices[schemaIndex].emplace_back(colIndex);
-
-		return fieldNames[schemaIndex].size() - 1;
-	}
-
-	size_t GetFieldCount(ComponentSchemaID schemaId) const
-	{
-		const auto schemaIndex = static_cast<size_t>(schemaId);
-		if (schemaIndex >= schemaNames.size())
-		{
-			return 0;
-		}
-
-		assert(schemaIndex < fieldNames.size());
-
-		return fieldNames[schemaIndex].size();
-	}
-
-	size_t GetFieldColumnIndex(ComponentSchemaID schemaId, size_t fieldIdx) const
-	{
-		const auto schemaIndex = static_cast<size_t>(schemaId);
-		if (schemaIndex >= schemaNames.size())
-		{
-			return Null<size_t>();
-		}
-
-		assert(schemaIndex < columnIndices.size());
-		const auto& schemaColumnIndices = columnIndices[schemaIndex];
-		if (fieldIdx >= schemaColumnIndices.size())
-		{
-			return Null<size_t>();
-		}
-
-		return schemaColumnIndices[fieldIdx];
-	}
-
-	uint32_t GetFieldType(ComponentSchemaID schemaId, size_t fieldIdx) const
-	{
-		const auto schemaIndex = static_cast<size_t>(schemaId);
-		if (schemaIndex >= schemaNames.size())
-		{
-			return kInvalidLuaTypeId;
-		}
-
-		assert(schemaIndex < fieldTypes.size());
-		const auto& schemaFieldTypes = fieldTypes[schemaIndex];
-		if (fieldIdx >= schemaFieldTypes.size())
-		{
-			return kInvalidLuaTypeId;
-		}
-
-		return schemaFieldTypes[fieldIdx];
-	}
-
-	size_t GetFieldIndex(ComponentSchemaID schemaId, std::string_view fieldName) const
-	{
-		const auto schemaIndex = static_cast<size_t>(schemaId);
-		if (schemaIndex >= schemaNames.size())
-		{
-			return Null<size_t>();
-		}
-
-		assert(fieldNames.size() == schemaNames.size());
-		for (size_t i = 0; i < fieldNames[schemaIndex].size(); ++i)
-		{
-			if (fieldNames[schemaIndex][i] == fieldName)
-			{
-				return i;
-			}
-		}
-
-		return Null<size_t>();
-	}
-
-	void ReserveSchemas(size_t count)
-	{
-		schemaNames.reserve(count);
-		fieldNames.reserve(count);
-		fieldTypes.reserve(count);
-		columnIndices.reserve(count);
-	}
-};
-
-struct ComponentSchemaInfo2
 {
 	std::vector<std::string> schemaNames;
 	std::vector<std::vector<std::string>> fieldNames;
@@ -276,14 +190,21 @@ struct ComponentSchemaInfo2
 		return sz;
 	}
 
-	ComponentSchemaID NewSchema(std::string_view schemaName)
+	ComponentSchemaID NewSchema(std::string_view schemaName, size_t fieldCount = 0)
 	{
 		const auto schemaId = static_cast<ComponentSchemaID>(schemaNames.size());
 
 		schemaNames.emplace_back(schemaName);
-		fieldNames.emplace_back();
-		fieldTypes.emplace_back();
-		rowIndices.emplace_back();
+		auto& names = fieldNames.emplace_back();
+		auto& types = fieldTypes.emplace_back();
+		auto& indices = rowIndices.emplace_back();
+
+		if (fieldCount > 0)
+		{
+			names.reserve(fieldCount);
+			types.reserve(fieldCount);
+			indices.reserve(fieldCount);
+		}
 
 		return schemaId;
 	}
@@ -311,7 +232,7 @@ struct ComponentSchemaInfo2
 		return (schemaIndex < SchemaCount()) ? fieldNames[schemaIndex].size() : 0;
 	}
 
-	size_t GetFieldRowIndex(ComponentSchemaID schemaId, size_t fieldIdx) const
+	size_t GetFieldStorageRowIndex(ComponentSchemaID schemaId, size_t fieldIdx) const
 	{
 		const auto schemaIndex = static_cast<size_t>(schemaId);
 		if (schemaIndex >= SchemaCount())
@@ -324,6 +245,21 @@ struct ComponentSchemaInfo2
 		return (fieldIdx < schemaRowIndices.size())
 			? schemaRowIndices[fieldIdx]
 			: Null<size_t>();
+	}
+
+	std::string_view GetFieldName(ComponentSchemaID schemaId, size_t fieldIdx) const
+	{
+		const auto schemaIndex = static_cast<size_t>(schemaId);
+		if (schemaIndex >= SchemaCount())
+		{
+			return {};
+		}
+
+		const auto& schemaFieldNames = fieldNames[schemaIndex];
+
+		return (fieldIdx < schemaFieldNames.size())
+			? std::string_view{ schemaFieldNames[fieldIdx] }
+			: std::string_view{};
 	}
 
 	uint32_t GetFieldType(ComponentSchemaID schemaId, size_t fieldIdx) const
@@ -371,289 +307,315 @@ struct ComponentSchemaInfo2
 		rowIndices.reserve(count);
 	}
 
-	void ReserveFields(size_t count)
+	void ReserveFields(ComponentSchemaID schemaId, size_t count)
+	{
+		const auto schemaIndex = static_cast<size_t>(schemaId);
+		if (schemaIndex >= SchemaCount())
+		{
+			return;
+		}
+
+		fieldNames[schemaIndex].reserve(count);
+		fieldTypes[schemaIndex].reserve(count);
+		rowIndices[schemaIndex].reserve(count);
+	}
 };
 
+using NewComponentSchemaInstanceID = uint64_t;
+
+constexpr NewComponentSchemaInstanceID 
+PackComponentSchemaInstanceID(ComponentSchemaID schemaId, size_t valueSlotIndex, 
+							  uint8_t generation, uint32_t instanceId) noexcept {
+	return (static_cast<uint64_t>(schemaId) << 56) |
+		   ((static_cast<uint64_t>(valueSlotIndex) & 0xFFFFFFULL) << 32) |
+		   (static_cast<uint64_t>(generation) << 24) |
+		   (static_cast<uint64_t>(instanceId) & 0xFFFFFFULL);
+}
+
+struct UnpackedComponentSchemaInstanceID
+{
+	size_t schemaIndex = Null<size_t>();
+	size_t valueSlotIndex = Null<size_t>();
+	uint8_t generation = Null<uint8_t>();
+	size_t instanceIndex = Null<size_t>();
+};
+
+constexpr UnpackedComponentSchemaInstanceID
+UnpackComponentSchemaInstanceID(NewComponentSchemaInstanceID id) noexcept 
+{
+	return {
+		.schemaIndex = static_cast<size_t>((id >> 56) & 0xFF),
+		.valueSlotIndex = static_cast<size_t>((id >> 32) & 0xFFFFFF),
+		.generation = static_cast<uint8_t>((id >> 24) & 0xFF),
+		.instanceIndex = static_cast<size_t>(id & 0xFFFFFF)
+	};
+}
+
+constexpr uint8_t UnpackComponentSchemaInstanceGeneration(
+	NewComponentSchemaInstanceID id) noexcept
+{
+	return static_cast<uint8_t>((id >> 24) & 0xFF);
+}
+
+constexpr NewComponentSchemaInstanceID 
+IncrementComponentSchemaInstanceGeneration(NewComponentSchemaInstanceID id) noexcept
+{
+	const auto gen = UnpackComponentSchemaInstanceGeneration(id);
+	if (gen >= std::numeric_limits<uint8_t>::max())
+	{
+		return id;
+	}
+	return (id & 0xFFFFFFFFFFFFFFULL) | 
+		   (static_cast<NewComponentSchemaInstanceID>(gen + 1) << 24);
+}
+
+constexpr size_t UnpackComponentSchemaInstanceIndex(
+	NewComponentSchemaInstanceID id) noexcept
+{
+	return static_cast<size_t>(id & 0xFFFFFF);
+}
+
+constexpr uint32_t UnpackComponentSchemaInstanceSlotKey(
+	NewComponentSchemaInstanceID id) noexcept
+{
+	return static_cast<uint32_t>((id >> 32) & 0xFFFFFFFF);
+}
+
+constexpr NewComponentSchemaInstanceID 
+AssignComponentInstanceSlotKey(NewComponentSchemaInstanceID id, 
+							   uint8_t schemaId, size_t valueSlotIndex) noexcept
+{
+	return (static_cast<uint64_t>(schemaId) << 56) |
+		   ((static_cast<uint64_t>(valueSlotIndex) & 0xFFFFFFULL) << 32) |
+		   (id & 0xFFFFFFFFULL);
+}
+
+constexpr NewComponentSchemaInstanceID
+UnassignComponentInstanceSlotKey(NewComponentSchemaInstanceID id) noexcept
+{
+	return id | 0xFFFFFFFF00000000ULL;
+}
+
+constexpr NewComponentSchemaInstanceID
+MakeNewComponentInstanceID(size_t index) noexcept
+{
+	return static_cast<NewComponentSchemaInstanceID>(index);
+}
+
+struct InstanceIdOps
+{
+	static constexpr uint8_t GetGeneration(uint32_t packed) noexcept
+	{
+		return ExtractPacked32_High8(packed);
+	}
+	static constexpr uint32_t GetIndex(uint32_t packed) noexcept
+	{
+		return ExtractPacked32_Low24(packed);
+	}
+	static constexpr uint32_t Pack(uint8_t gen, uint32_t idx) noexcept
+	{
+		return Pack32From_8_24(gen, idx);
+	}
+	static constexpr std::pair<uint8_t, uint32_t> Unpack(uint32_t packed) noexcept
+	{
+		return Unpack32To_8_24(packed);
+	}
+};
+
+struct SlotKeyOps
+{
+	static constexpr uint8_t GetSchemaID(uint32_t packed) noexcept
+	{
+		return ExtractPacked32_High8(packed);
+	}
+	static constexpr uint32_t GetValueSlot(uint32_t packed) noexcept
+	{
+		return ExtractPacked32_Low24(packed);
+	}
+	static constexpr uint32_t Pack(uint8_t gen, uint32_t idx) noexcept
+	{
+		return Pack32From_8_24(gen, idx);
+	}
+	static constexpr std::pair<uint8_t, uint32_t> Unpack(uint32_t packed) noexcept
+	{
+		return Unpack32To_8_24(packed);
+	}
+};
+
+// Ok you need to switch back to using the original ComponentSchemaInstanceID
+// since the value slot key can change 
 class ComponentSchemaInstanceOrganizer
 {
 private:
-	using Self = ComponentSchemaInstanceOrganizer;
-
-	std::vector<uint32_t> freeList_;
-	std::vector<uint32_t> valueSlots_;
-	std::vector<uint8_t> generations_;
-	std::vector<uint8_t> schemaSlots_;
-
-	template <typename Ret, auto vec>
-	Ret GetVectorContents(ComponentSchemaInstanceID instanceId) const
+	using PackedData = uint64_t;
+	struct PackedOps
 	{
-		const auto [idx, gen] = DecomposeComponentSchemaInstanceID(instanceId);
-
-		if (static_cast<size_t>(idx) >= TotalInstanceCount() ||
-			generations[idx] != gen)
+		static constexpr uint8_t GetGeneration(PackedData packed) noexcept
 		{
-			return Null<Ret>();
+			return ExtractPacked64_High8(packed);
 		}
+		static constexpr uint32_t GetSlotKey(PackedData packed) noexcept
+		{
+			return ExtractPacked64_Low32(packed);
+		}
+		static constexpr PackedData SetSlotKey(PackedData packed, uint32_t key) noexcept
+		{
+			return SetPacked64_Low32(packed, key);
+		}
+		static constexpr uint32_t PackSlotKey(uint8_t schemaId, uint32_t valSlot) noexcept
+		{
+			return Pack32From_8_24(schemaId, valSlot);
+		}
+		static constexpr uint8_t GetSchemaId(PackedData packed) noexcept
+		{
+			return ExtractPacked64_Mid8(packed);
+		}
+		static constexpr uint64_t ClearSlotKey(PackedData packed) noexcept
+		{
+			return SetPacked64_Low32Max(packed);
+		}
+		static constexpr bool IsNullSlotKey(PackedData packed) noexcept
+		{
+			return CheckPacked64_Low32Max(packed);
+		}
+		static constexpr PackedData IncrementGeneration(PackedData packed) noexcept
+		{
+			return IncrementPacked64_High8(packed);
+		}
+	};
 
-		return static_cast<Ret>((this->.vec)[idx]);
+	ComponentSchemaInstanceID MakeInstanceID(size_t instIndex) const noexcept
+	{
+		assert(instIndex < packedData_.size());
+
+		return InstanceIdOps::Pack(
+			PackedOps::GetGeneration(packedData_[instIndex]),
+			static_cast<uint32_t>(instIndex)
+		);
 	}
 
-public:
-	const std::vector<uint32_t>& GetFreeList() const noexcept { return freeList_; }
-	const std::vector<uint32_t>& GetValueSlots() const noexcept { return valueSlots_; }
-	const std::vector<uint8_t>& GetGenerations() const noexcept { return generations_; }
-	const std::vector<uint8_t>& GetSchemaSlots() const noexcept { return schemaSlots_; }
+	std::vector<uint32_t> freeIndexList_;
+	std::vector<PackedData> packedData_;
 
+public:
 	size_t ActiveInstanceCount() const
 	{
-		assert(valueSlots_.size() == generations_.size());
-		assert(valueSlots_.size() == schemaSlots_.size());
-		assert(freeList_.size() <= valueSlots_.size());
+		assert(freeIndexList_.size() <= packedData_.size());
 
-		return valueSlots_.size() - freeList_.size();
+		return packedData_.size() - freeIndexList_.size();
 	}
 	size_t TotalInstanceCount() const
 	{
-		assert(valueSlots_.size() == generations_.size());
-		assert(valueSlots_.size() == schemaSlots_.size());
-
-		return valueSlots_.size();
+		return packedData_.size();
 	}
 
 	bool ValidInstance(ComponentSchemaInstanceID instanceId) const
 	{
-		const auto [idx, gen] = DecomposeComponentSchemaInstanceID(instanceId);
+		const auto [gen, idx] = InstanceIdOps::Unpack(instanceId);
 
-		return static_cast<size_t>(idx) < TotalInstanceCount() && 
-			   generations_[idx] == gen;
+		return idx < packedData_.size() &&
+			   PackedOps::GetGeneration(packedData_[idx]) == gen;
 	}
 
-	ComponentSchemaInstanceID NewInstance(ComponentSchemaID schemaId)
+	ComponentSchemaInstanceID 
+	FinalizeInstance(size_t instanceIndex, size_t schemaIndex, size_t valueSlotIndex)
 	{
-		if (!freeList_.empty())
-		{
-			const auto freeIndex = static_cast<size_t>(freeList_.back());
-			assert(freeIndex < TotalInstanceCount());
-
-			if (generations_[freeIndex] >= std::numeric_limits<uint32_t>::max())
-			{
-				return Null<ComponentSchemaInstanceID>();
-			}
-
-			schemaSlots_[freeIndex] = schemaId;
-			//valueSlots_[freeIndex] = valSlot;
-
-			freeList_.pop_back();
-
-			return ComposeComponentSchemaInstanceID(freeIndex,
-													++generations_[freeIndex]);
-		}
-
-		const auto newIndex = static_cast<uint32_t>(TotalInstanceCount());
-		valueSlots_.emplace_back(Null<uint32_t>());
-		schemaSlots_.emplace_back(schemaId);
-		generations_.emplace_back(0);
-
-		return ComposeComponentSchemaInstanceID(newIndex, 0);
-	}
-
-	bool EraseInstance(ComponentSchemaInstanceID instanceId)
-	{
-		const auto [idx, gen] = DecomposeComponentSchemaInstanceID(instanceId);
-
-		if (static_cast<size_t>(idx) >= TotalInstanceCount() ||
-			generations_[idx] != gen)
-		{
-			return false;
-		}
-
-		++generations_[idx];
-		freeList_.emplace_back(idx);
-
-		return true;
-	}
-
-	bool SetValueSlot(ComponentSchemaInstanceID instanceId, size_t valueSlotIndex)
-	{
-		const auto [idx, gen] = DecomposeComponentSchemaInstanceID(instanceId);
-
-		if (static_cast<size_t>(idx) >= TotalInstanceCount() ||
-			generations_[idx] != gen)
-		{
-			return false;
-		}
-
-		valueSlots_[static_cast<size_t>(idx)] = valueSlotIndex;
-
-		return true;
-	}
-
-	size_t GetSchemaID(ComponentSchemaInstanceID instanceId) const
-	{
-		return GetVectorContents<size_t, &Self::schemaSlots_>(instanceId);
-	}
-
-	size_t GetValueSlot(ComponentSchemaInstanceID instanceId) const
-	{
-		return GetVectorContents<size_t, &Self::valueSlots_>(instanceId);
-	}
-
-	void Clear()
-	{
-		freeList_.clear();
-		valueSlots_.clear();
-		schemaSlots_.clear();
-		generations_.clear();
-	}
-
-	void Reset()
-	{
-		std::vector<uint32_t>{}.swap(freeList_);
-		std::vector<uint32_t>{}.swap(valueSlots_);
-		std::vector<uint8_t>{}.swap(schemaSlots_);
-		std::vector<uint8_t>{}.swap(generations_);
-	}
-};
-
-struct ComponentSchemaInstanceMapping
-{
-	struct SchemaIndexPair
-	{
-		ComponentSchemaID schemaId = Null<ComponentSchemaID>();
-		uint32_t valueIndex = Null<uint32_t>();
-
-		constexpr bool operator!() const noexcept 
-		{ 
-			return schemaId == Null<ComponentSchemaID>() || 
-			valueIndex == Null<uint32_t>(); 
-		}
-
-		constexpr bool operator==(const SchemaIndexPair&) const noexcept = default;
-	};
-
-	std::vector<SchemaIndexPair> keyWithInstanceToGetIndex; // sparse
-	std::vector<std::vector<ComponentSchemaInstanceID>> keyWithIndexToGetInstance; // dense per schema
-
-	void Reset()
-	{
-		std::vector<SchemaIndexPair>{}.swap(keyWithInstanceToGetIndex);
-		std::vector<std::vector<ComponentSchemaInstanceID>>{}.swap(keyWithIndexToGetInstance);
-	}
-
-	void Clear()
-	{
-		keyWithInstanceToGetIndex.clear();
-		keyWithIndexToGetInstance.clear();
-	}
-
-	ComponentSchemaInstanceID NewInstance(ComponentSchemaID schemaId)
-	{
-		if (static_cast<size_t>(schemaId) >= keyWithIndexToGetInstance.size())
+		if (instanceIndex >= packedData_.size())
 		{
 			return Null<ComponentSchemaInstanceID>();
 		}
 
-		auto& instancesForSchema = keyWithIndexToGetInstance[static_cast<size_t>(schemaId)];
+		packedData_[instanceIndex] = PackedOps::SetSlotKey(
+			packedData_[instanceIndex],
+			PackedOps::PackSlotKey(static_cast<uint8_t>(schemaIndex),
+								   static_cast<uint32_t>(valueSlotIndex)));
 
-		const auto newInstId = static_cast<ComponentSchemaInstanceID>(keyWithInstanceToGetIndex.size());
-		const auto newValIdx = static_cast<uint32_t>(instancesForSchema.size());
-
-		keyWithInstanceToGetIndex.emplace_back(SchemaIndexPair{schemaId, newValIdx});
-		instancesForSchema.emplace_back(newInstId);
-
-		return newInstId;
+		return MakeInstanceID(instanceIndex);
 	}
 
-	bool EraseInstance(ComponentSchemaInstanceID instanceId)
+	uint32_t NewInstance()
 	{
-		if (static_cast<size_t>(instanceId) >= keyWithInstanceToGetIndex.size())
+		if (!freeIndexList_.empty())
+		{
+			const auto freeIndex = static_cast<size_t>(freeIndexList_.back());
+			assert(freeIndex < packedData_.size());
+
+			const auto gen = PackedOps::GetGeneration(packedData_[freeIndex]);
+			if (gen >= std::numeric_limits<uint8_t>::max())
+			{
+				return Null<uint32_t>();
+			}
+
+			freeIndexList_.pop_back();
+
+			return freeIndex;
+		}
+
+		packedData_.emplace_back();
+
+		return packedData_.size() - 1;
+	}
+
+	bool EraseInstance(ComponentSchemaInstanceID instanceIdToErase,
+					   uint32_t instanceIndexToSwap)
+	{
+		const auto idxToSwap = static_cast<size_t>(instanceIndexToSwap);
+
+		if (!ValidInstance(instanceIdToErase) || 
+			idxToSwap >= packedData_.size())
 		{
 			return false;
 		}
 
-		const auto [schemaId, valueIndex] = keyWithInstanceToGetIndex[static_cast<size_t>(instanceId)];
-		if (schemaId >= keyWithIndexToGetInstance.size())
-		{
-			return false;
-		}
+		const auto idxToErase = InstanceIdOps::GetIndex(instanceIdToErase);
 
-		auto& instancesForSchema = keyWithIndexToGetInstance[static_cast<size_t>(schemaId)];
-		if (valueIndex >= instancesForSchema.size() || instancesForSchema[valueIndex] != instanceId)
-		{
-			return false;
-		}
+		PackedOps::SetSlotKey(packedData_[idxToSwap],
+			PackedOps::GetSlotKey(packedData_[idxToErase]));
 
-		const auto backIndex = instancesForSchema.size() - 1;
+		PackedOps::ClearSlotKey(packedData_[idxToErase]);
+		PackedOps::IncrementGeneration(packedData_[idxToErase]);
 
-		if (valueIndex != backIndex)
-		{
-			const auto backInstance = instancesForSchema[backIndex];
-
-			assert(keyWithInstanceToGetIndex[static_cast<size_t>(backInstance)].schemaId == schemaId);
-			keyWithInstanceToGetIndex[static_cast<size_t>(backInstance)].valueIndex = valueIndex;		
-			instancesForSchema[valueIndex] = backInstance;
-		}
-
-		instancesForSchema.pop_back();
-		keyWithInstanceToGetIndex[static_cast<size_t>(instanceId)] = {};
+		freeIndexList_.emplace_back(idxToErase);
 
 		return true;
 	}
 
-	bool IsInstanceValid(ComponentSchemaInstanceID instanceId) const
+	uint32_t GetSlotKey(ComponentSchemaInstanceID instanceId) const
 	{
-		if (static_cast<size_t>(instanceId) >= keyWithInstanceToGetIndex.size())
+		if (!ValidInstance(instanceId))
 		{
-			return false;
-		}
- 
-		const auto [schemaId, valueIndex] = keyWithInstanceToGetIndex[static_cast<size_t>(instanceId)];
-		if (schemaId >= keyWithIndexToGetInstance.size())
-		{
-			return false;
+			return Null<uint32_t>();
 		}
 
-		const auto& instancesForSchema = keyWithIndexToGetInstance[static_cast<size_t>(schemaId)];
-
-		return valueIndex < instancesForSchema.size() &&
-			   instancesForSchema[valueIndex] == instanceId;
+		return PackedOps::GetSlotKey(
+			packedData_[InstanceIdOps::GetIndex(instanceId)]);
 	}
 
 	ComponentSchemaID GetSchemaID(ComponentSchemaInstanceID instanceId) const
 	{
-		if (static_cast<size_t>(instanceId) >= keyWithInstanceToGetIndex.size())
+		if (!ValidInstance(instanceId))
 		{
 			return Null<ComponentSchemaID>();
 		}
 
-		return keyWithInstanceToGetIndex[static_cast<size_t>(instanceId)].schemaId;
+		return PackedOps::GetSchemaId(
+			packedData_[InstanceIdOps::GetIndex(instanceId)]);
 	}
 
-	SchemaIndexPair GetSchemaIndexPair(ComponentSchemaInstanceID instanceId) const
+	void Clear()
 	{
-		if (static_cast<size_t>(instanceId) >= keyWithInstanceToGetIndex.size())
-		{
-			return {};
-		}
+		freeIndexList_.clear();
+		packedData_.clear();
+	}
 
-		const auto schemaIdxPair = keyWithInstanceToGetIndex[static_cast<size_t>(instanceId)];
-		if (schemaIdxPair.schemaId >= keyWithIndexToGetInstance.size())
-		{
-			return {};
-		}
-
-		const auto& instancesForSchema = keyWithIndexToGetInstance[static_cast<size_t>(schemaIdxPair.schemaId)];
-		if (schemaIdxPair.valueIndex >= instancesForSchema.size() || 
-			instancesForSchema[schemaIdxPair.valueIndex] != instanceId)
-		{
-			return {};
-		}
-
-		return schemaIdxPair;
+	void Reset()
+	{
+		std::vector<uint32_t>{}.swap(freeIndexList_);
+		std::vector<PackedData>{}.swap(packedData_);
 	}
 };
 
-class ComponentSchemaFieldValueStorage2
+class ComponentSchemaFieldValueStorage
 {
 public:
 	using InlineStorageType = InlineStorage<24>;
@@ -684,16 +646,15 @@ public:
 	struct Traits
 	{
 		using HeldType = std::conditional_t<std::same_as<T, bool>, BoolProxy, T>;
-		using IndexingType = std::conditional_t<IsSimpleType(), HeldType, InlineStorageType>;
 
 		static consteval bool HeldTypeInValues()
 		{
-			return type_in_tuple_v<HeldType, StorageTuple>;
+			return type_in_tuple_v<FieldsColumn<HeldType>, StorageTuple>;
 		}
 
 		static consteval bool ActualTypeInValues()
 		{
-			return type_in_tuple_v<T, StorageTuple>;
+			return type_in_tuple_v<FieldsColumn<T>, StorageTuple>;
 		}
 
 		static consteval bool IsSimpleType()
@@ -702,15 +663,18 @@ public:
 				   std::same_as<HeldType, std::string> || std::same_as<HeldType, double>;
 		}
 
+		using IndexingType = std::conditional_t<IsSimpleType(), HeldType, InlineStorageType>;
+
 		static consteval bool IndexingTypeInValues()
 		{
-			return type_in_tuple_v<IndexingType, StorageTuple>;
+			return type_in_tuple_v<FieldsColumn<IndexingType>, StorageTuple>;
 		}
 	};
 
 private:
 	StorageTuple values_;
 	mutable DefaultsTuple defaults_;
+	std::vector<uint32_t> instances_;
 
 	template <typename T> requires (Traits<T>::ActualTypeInValues())
 	FieldsColumn<T>& GetFieldsColumn()
@@ -745,29 +709,29 @@ private:
 		for (size_t i = 0; i < fieldsCol.size(); ++i)
 		{
 			auto& fieldRow = fieldsCol[i];
-			slotIdxOut = fiewRow.size();
+			slotIdxOut = fieldRow.size();
 			fieldRow.emplace_back(defaultsRow[i]);
 		}
 	}
 
-	template <size_t I> requires (I < std::tuple_size_v<StorageTuple>)
-	static void AssignDefaultValues(StorageTuple& values, const DefaultsTuple& defaults,
-									size_t slotIdx)
-	{
-		auto& fieldsCol = std::get<I>(values);
-		auto& defaultsRow = std::get<I>(defaults);
-		assert(fieldsCol.size() == defaultsRow.size());
+	//template <size_t I> requires (I < std::tuple_size_v<StorageTuple>)
+	//static void AssignDefaultValues(StorageTuple& values, const DefaultsTuple& defaults,
+	//								size_t slotIdx)
+	//{
+	//	auto& fieldsCol = std::get<I>(values);
+	//	auto& defaultsRow = std::get<I>(defaults);
+	//	assert(fieldsCol.size() == defaultsRow.size());
 
-		for (size_t i = 0; i < fieldsCol.size(); ++i)
-		{
-			auto& fieldRow = fieldsCol[i];
-			assert(slotIdx < fieldRow.size());
+	//	for (size_t i = 0; i < fieldsCol.size(); ++i)
+	//	{
+	//		auto& fieldRow = fieldsCol[i];
+	//		assert(slotIdx < fieldRow.size());
 
-			fieldRow[slotIdx] = defaultsRow[i];
-		}
-	}
+	//		fieldRow[slotIdx] = defaultsRow[i];
+	//	}
+	//}
 
-	void SwapAndPop(size_t slotIndex)
+	uint32_t SwapAndPop(size_t slotIndex)
 	{
 		static constexpr auto impl = [](auto& fieldsCol, size_t slotIdx) {
 			for (auto& slotRow : fieldsCol)
@@ -787,10 +751,64 @@ private:
 		std::apply([slotIndex](auto&&...cols) {
 			((impl(cols, slotIndex)), ...);
 		}, values_);
+
+		std::swap(instances_[slotIndex], instances_.back());
+		instances_.pop_back();
+
+		return instances_[slotIndex];
+	}
+
+	template <typename T>
+	static size_t AddFieldImpl(StorageTuple& storage, DefaultsTuple& defaults)
+	{
+		using IndexingType = typename Traits<T>::IndexingType;
+
+		auto& fieldsCol = std::get<FieldsColumn<IndexingType>>(storage);
+		fieldsCol.emplace_back();
+
+		auto& defaultsCol = std::get<std::vector<IndexingType>>(defaults);
+		defaultsCol.emplace_back();
+
+		assert(fieldsCol.size() == defaultsCol.size());
+
+		return fieldsCol.size() - 1;
+	}
+
+	using AddFieldImplSig = size_t(*)(StorageTuple&, DefaultsTuple&);
+	static constexpr AddFieldImplSig kAddFieldDispatchTable[] = {
+		&AddFieldImpl<int64_t>,
+		&AddFieldImpl<BoolProxy>,
+		&AddFieldImpl<std::string>,
+		&AddFieldImpl<double>,
+		&AddFieldImpl<InlineStorageType>
+	};
+
+	static constexpr size_t GetFieldsColumnIndexForTypeId(uint32_t typeId)
+	{
+		switch (typeId)
+		{
+		case kInvalidLuaTypeId: return Null<size_t>();
+		case TypeInfo<int64_t>::hash32: return 0;
+		case TypeInfo<bool>::hash32: return 1;
+		case TypeInfo<std::string>::hash32: return 2;
+		case TypeInfo<double>::hash32: return 3;
+		default: return 4;
+		}		
 	}
 
 public:
-	size_t NewValueSlot()
+	size_t AddField(uint32_t typeId)
+	{
+		const auto colIndex = GetFieldsColumnIndexForTypeId(typeId);
+		if (colIndex == Null<size_t>())
+		{
+			return Null<size_t>();
+		}
+
+		return kAddFieldDispatchTable[colIndex](values_, defaults_);
+	}
+	
+	size_t NewValueSlot(uint32_t instanceIndex)
 	{
 		static constexpr auto impl = []<size_t... Is>(
 			StorageTuple& values, const DefaultsTuple& defaults, 
@@ -804,24 +822,26 @@ public:
 
 		assert(slotIndex != Null<size_t>());
 
+		instances_.emplace_back(instanceIndex);
+
 		return slotIndex;
 	}
 
-	void OverwriteValueSlot(size_t slotIndex)
-	{
-		static constexpr auto impl = []<size_t... Is>(
-			StorageTuple& values, const DefaultsTuple& defaults,
-			size_t slotIdx, std::index_sequence<Is...>) {
-				((AssignDefaultValues<Is>(values, defaults, slotIdx)), ...);
-		};
-		
-		impl(values_, defaults_, slotIndex,
-			std::make_index_sequence<std::tuple_size_v<StorageTuple>>{});
-	}
+	//void OverwriteValueSlot(size_t slotIndex)
+	//{
+	//	static constexpr auto impl = []<size_t... Is>(
+	//		StorageTuple& values, const DefaultsTuple& defaults,
+	//		size_t slotIdx, std::index_sequence<Is...>) {
+	//			((AssignDefaultValues<Is>(values, defaults, slotIdx)), ...);
+	//	};
+	//	
+	//	impl(values_, defaults_, slotIndex,
+	//		std::make_index_sequence<std::tuple_size_v<StorageTuple>>{});
+	//}
 
-	void EraseValueSlot(size_t slotIndex)
+	size_t EraseValueSlot(size_t slotIndex)
 	{
-		SwapAndPop(slotIndex);
+		return SwapAndPop(slotIndex);
 	}
 
 	template <typename T>
@@ -918,6 +938,8 @@ public:
 
 		if constexpr (std::same_as<IndexingType, InlineStorageType>)
 		{
+			static_assert(std::is_default_constructible_v<TrueType>);
+
 			if (!valueSlot)
 			{
 				valueSlot.template Emplace<TrueType>();
@@ -936,24 +958,24 @@ public:
 	}
 
 	template <typename T> requires (Traits<T>::IndexingTypeInValues())
-	const T* GetValue(size_t fieldIndex, size_t valueIndex) const
+	const T* GetValue(size_t rowIndex, size_t slotIndex) const
 	{
 		using TrueType = std::remove_cvref_t<T>;
 		using IndexingType = typename Traits<T>::IndexingType;
 
 		auto& fieldsCol = GetFieldsColumn<IndexingType>();
-		if (fieldIndex >= fieldsCol.size())
+		if (rowIndex >= fieldsCol.size())
 		{
 			return nullptr;
 		}
 
-		auto& valueSlotRow = fieldsCol[fieldIndex];
-		if (valueIndex >= valueSlotRow.size())
+		auto& valueSlotRow = fieldsCol[rowIndex];
+		if (slotIndex >= valueSlotRow.size())
 		{
 			return nullptr;
 		}
 
-		auto& valueSlot = valueSlotsRow[valueIndex];
+		auto& valueSlot = valueSlotRow[slotIndex];
 
 		if constexpr (std::same_as<IndexingType, InlineStorageType>)
 		{
@@ -983,6 +1005,8 @@ public:
 		std::apply([](auto&...cols) {
 			((clearCol(cols)), ...);
 		}, values_);
+
+		instances_.clear();
 	}
 
 	void Reset()
@@ -994,6 +1018,8 @@ public:
 		std::apply([](auto&...cols) {
 			((resetCol(cols)), ...);
 		}, values_);
+
+		std::vector<uint32_t>{}.swap(instances_);
 	}
 
 	void ReserveValueSlots(size_t count)
@@ -1008,11 +1034,17 @@ public:
 	}
 };
 
-
 class ComponentSchemaInstanceView;
 
 class ComponentSchemaManager
 {
+private:
+	template <typename T> requires NoCvRef<T>
+	bool CheckFieldTypeMatches(ComponentSchemaID schemaId, size_t fieldIndex) const
+	{
+		return TypeInfo<T>::hash32 == schemaInfo_.GetFieldType(schemaId, fieldIndex);
+	}
+
 public:
 	ComponentSchemaInstanceID NewInstance(ComponentSchemaID schemaId)
 	{
@@ -1025,474 +1057,45 @@ public:
 		assert(schemaIndex < perSchemaStorage_.size());
 		auto& storage = perSchemaStorage_[schemaIndex];
 
-		const auto newInstanceId = instances_.NewInstance(schemaId);
-		if (newInstanceId == Null<ComponentSchemaInstanceID>())
+		const auto instIndex = instances_.NewInstance();
+		if (instIndex == Null<uint32_t>())
 		{
-			return newInstanceId;
+			return Null<ComponentSchemaInstanceID>();
 		}
 
-		if (GetComponentSchemaInstanceGeneration(newInstanceId) > 0)
-		{
-			storage.OverwriteValueSlot(instances_.GetValueSlot(newInstanceId));
-		}
-		else
-		{
-			const auto newValSlot = storage.NewValueSlot();
-			instances_.SetValueSlot(newInstanceId, newValSlot);
-		}
+		const auto valSlotIndex = storage.NewValueSlot(instIndex);
 
-		return newInstanceId;
+		return instances_.FinalizeInstance(instIndex, schemaIndex, valSlotIndex);
 	}
 
-	ComponentSchemaID NewSchema(std::string_view schemaName)
+	bool EraseInstance(ComponentSchemaInstanceID instanceId)
 	{
-		const auto schemaId = schemaInfo_.NewSchema(schemaName);
+		const auto slotKey = instances_.GetSlotKey(instanceId);
+		if (slotKey == Null<uint32_t>())
+		{
+			return false;
+		}
+
+		const auto [schemaId, valSlot] = SlotKeyOps::Unpack(slotKey);
+		assert(static_cast<size_t>(schemaId) < perSchemaStorage_.size());
+
+		auto& storage = perSchemaStorage_[static_cast<size_t>(schemaId)];
+
+		const auto swappedInstIdx = storage.EraseValueSlot(static_cast<size_t>(valSlot));
+
+		[[maybe_unused]] const bool erasedInst =
+			instances_.EraseInstance(instanceId, static_cast<uint32_t>(swappedInstIdx));
+		assert(erasedInst);
+
+		return true;
+	}
+
+	ComponentSchemaID NewSchema(std::string_view schemaName, size_t reserveCount = 0)
+	{
+		const auto schemaId = schemaInfo_.NewSchema(schemaName, reserveCount);
 
 		assert(static_cast<size_t>(schemaId) == perSchemaStorage_.size());
 		perSchemaStorage_.emplace_back();
-	}
-
-private:
-	std::vector<ComponentSchemaFieldValueStorage2> perSchemaStorage_;
-	ComponentSchemaInfo2 schemaInfo_;
-	ComponentSchemaInstanceOrganizer instances_;
-};
-
-class ComponentSchemaFieldValueStorage
-{
-public:
-	struct PerSchemaStorage
-	{
-		template <typename T>
-		using FieldRow = std::vector<T>;
-
-		template <typename T>
-		using FieldTypeColumn = std::vector<FieldRow<T>>;
-
-		using Values = std::tuple<
-			FieldTypeColumn<int64_t>,
-			FieldTypeColumn<BoolProxy>,
-			FieldTypeColumn<std::string>,
-			FieldTypeColumn<double>,
-			FieldTypeColumn<InlineStorage<32>>
-		>;
-
-		using Defaults = std::tuple<
-			FieldRow<int64_t>,
-			FieldRow<BoolProxy>,
-			FieldRow<std::string>,
-			FieldRow<double>,
-			FieldRow<InlineStorage<32>>
-		>;
-
-		template <typename T>
-		struct Traits
-		{
-			using HeldType = std::conditional_t<std::same_as<T, bool>, BoolProxy, T>;
-
-			static consteval bool HeldTypeInValues()
-			{
-				return type_in_tuple_v<HeldType, Values>;
-			}
-
-			static consteval bool ActualTypeInValues()
-			{
-				return type_in_tuple_v<T, Values>;
-			}
-
-			static consteval bool IsSimpleType()
-			{
-				return std::same_as<HeldType, int64_t> || std::same_as<HeldType, BoolProxy> ||
-					  std::same_as<HeldType, std::string> || std::same_as<HeldType, double>;
-			}
-
-			using IndexingType = std::conditional_t<IsSimpleType(), HeldType, InlineStorage<32>>;
-		};
-
-		static constexpr size_t kValueTypeCount = std::tuple_size_v<Values>;
-
-		template <SomeComponentSchemaFieldHeldType T>
-		FieldTypeColumn<T>& GetFieldTypeColumn()
-		{
-			return std::get<FieldTypeColumn<T>>(values);
-		}
-		template <SomeComponentSchemaFieldHeldType T>
-		const FieldTypeColumn<T>& GetFieldTypeColumn() const
-		{
-			return std::get<FieldTypeColumn<T>>(values);
-		}
-		template <size_t I> requires (I < kValueTypeCount)
-		const FieldTypeColumn<std::tuple_element_t<I, Values>>& GetFieldTypeColumn() const
-		{
-			return std::get<FieldTypeColumn<std::tuple_element_t<I, Values>>>(values);
-		}
-
-		template <SomeComponentSchemaFieldHeldType T>
-		FieldRow<T>& GetDefaultValuesRow()
-		{
-			return std::get<FieldRow<T>>(defaults);
-		}
-
-		template <typename T> requires (Traits<T>::HeldTypeInValues())
-		consteval size_t FieldTypeIndex() 
-		{ 
-			return index_of_v<FieldTypeColumn<typename Traits<T>::HeldType>, Values>;
-		}
-
-		template <size_t I> requires (I < std::tuple_size_v<Values>)
-		static void AddAndAssignDefaultValuesToColumnRows(Values& values, const Defaults& defaults)
-		{
-			auto& column = std::get<I>(values);
-			auto& defaultColumn = std::get<I>(defaults);
-
-			for (size_t i = 0; i < column.size(); ++i)
-			{
-				auto& fieldRow = column[i];
-				fieldRow.emplace_back(defaultColumn[i]);
-			}
-		}
-
-		void AddInstance(size_t valIndex)
-		{
-			[] <size_t... Is>(Values& vals, const Defaults& defs, std::index_sequence<Is...>)
-			{
-				((AddAndAssignDefaultValuesToColumnRows<Is>(vals, defs)), ...);
-			}(values, defaults, std::make_index_sequence<std::tuple_size_v<Values>>{});
-		}
-
-		template <typename T> 
-		bool SetValue(const SchemaFieldAccessKey& key, 
-					  const std::vector<uint32_t>& inlineStorageTypes, T&& val)
-		{
-			using TrueType = std::remove_cvref_t<T>;
-			using IndexingType = typename Traits<TrueType>::IndexingType;
-
-			auto& fieldTypeCol = GetFieldTypeColumn<IndexingType>();
-			if (key.columnIndex >= fieldTypeCol.size())
-			{
-				return false;
-			}
-
-			auto& fieldRow = fieldTypeCol[key.columnIndex];
-			if (key.valueIndex >= fieldRow.size())
-			{
-				return false;
-			}
-			
-			auto& fieldValue = fieldRow[key.valueIndex];
-
-			if constexpr (std::same_as<IndexingType, InlineStorage<32>>)
-			{
-				assert(inlineStorageTypes.size() == fieldTypeCol.size());
-
-				if (inlineStorageTypes[key.fieldIndex] != TypeInfo<TrueType>::hash32)
-				{
-					return false;
-				}
-
-				if (!fieldValue)
-				{
-					fieldValue.template Emplace<TrueType>(std::forward<T>(val));
-				}
-				else
-				{
-					fieldValue.template Get<TrueType>() = std::forward<T>(val);
-				}
-
-				return true;
-			}
-			else
-			{
-				fieldValue = std::forward<T>(val);
-
-				return true;
-			}
-		}
-
-		template <typename T>
-		bool SetDefaultValue(const SchemaFieldAccessKey& key,
-							 const std::vector<uint32_t>& fieldTypes, T&& val)
-		{
-			using TrueType = std::remove_cvref_t<T>;
-			using IndexingType = typename Traits<TrueType>::IndexingType;
-			
-			auto& defaultRow = GetDefaultValuesRow<IndexingType>();
-			if (key.columnIndex >= defaultRow.size())
-			{
-				return false;
-			}
-
-			auto& defaultValue = defaultRow[key.columnIndex];
-
-			if constexpr (std::same_as<IndexingType, InlineStorage<32>>)
-			{
-				assert(fieldTypes.size() == defaultRow.size());
-
-				if (fieldTypes[key.fieldIndex] != TypeInfo<TrueType>::hash32)
-				{
-					return false;
-				}
-
-				if (!defaultValue)
-				{
-					defaultValue.template Emplace<TrueType>(std::forward<T>(val));
-				}
-				else
-				{
-					defaultValue.template Get<TrueType>() = std::forward<T>(val);
-				}
-
-				return true;
-			}
-			else
-			{
-				defaultValue = std::forward<T>(val);
-
-				return true;
-			}
-		}
-
-		void SwapAndPopValues(size_t valIndex)
-		{
-			static constexpr auto swapInst = [](auto& typeCol, size_t idx) {
-				for (auto& row : typeCol)
-				{
-					const auto backIdx = row.size() - 1;
-					assert(backIdx >= idx);
-
-					if (backIdx != idx)
-					{
-						std::swap(row[idx], row[backIdx]);
-					}
-					row.pop_back();
-				}
-			};
-
-			std::apply([valIndex](auto&...cols) {
-				((swapInst(cols, valIndex)), ...);
-			}, values);
-		}
-
-		template <typename T>
-		T* GetValue(const SchemaFieldAccessKey& key,
-					const std::vector<uint32_t>& fieldTypes)
-		{
-			using IndexingType = typename Traits<T>::IndexingType;
-
-			auto& fieldTypeCol = GetFieldTypeColumn<IndexingType>();
-
-			if (key.columnIndex >= fieldTypeCol.size())
-			{
-				return nullptr;
-			}
-			auto& fieldRow = fieldTypeCol[columnIndex];
-
-			assert(key.valueIndex < fieldRow.size());
-			auto& fieldValue = fieldRow[key.valueIndex];
-
-			if constexpr (std::same_as<IndexingType, InlineStorage<32>>)
-			{
-				assert(key.fieldIndex < fieldTypes.size());
-
-				if (TypeInfo<T>::hash32 != fieldTypes[key.fieldIndex])
-				{
-					return nullptr;
-				}
-				if (!fieldValue)
-				{
-					fieldValue.template Emplace<T>();
-				}
-
-				return std::addressof(fieldValue.template Get<T>());
-			}
-			else if constexpr (std::same_as<T, bool>)
-			{
-				return std::addressof(fieldValue.value);
-			}
-			else
-			{
-				return std::addressof(fieldValue);
-			}
-		}
-
-		template <typename T>
-		const T* GetValue(const SchemaFieldAccessKey& key,
-						  const std::vector<uint32_t>& fieldTypes) const
-		{
-			using IndexingType = typename Traits<T>::IndexingType;
-
-			auto& fieldTypeCol = GetFieldTypeColumn<IndexingType>();
-
-			assert(key.columnIndex < fieldTypeCol.size());
-			auto& fieldRow = fieldTypeCol[key.columnIndex];
-
-			assert(key.valueIndex < fieldRow.size());
-			auto& fieldValue = fieldRow[key.valueIndex];
-
-			if constexpr (std::same_as<IndexingType, InlineStorage<32>>)
-			{
-				assert(key.fieldIndex < fieldTypes.size());
-
-				if (TypeInfo<T>::hash32 != fieldTypes[key.fieldIndex])
-				{
-					return nullptr;
-				}
-				if (!fieldValue)
-				{
-					fieldValue.template Emplace<T>();
-				}
-
-				return std::addressof(fieldValue.template Get<T>());
-			}
-			else if constexpr (std::same_as<T, bool>)
-			{
-				return std::addressof(fieldValue.value);
-			}
-			else
-			{
-				return std::addressof(fieldValue);
-			}
-		}
-
-		template <typename Fn> 
-		bool ReadValue(const SchemaFieldAccessKey& key,
-					   const std::vector<uint32_t>& fieldTypes, Fn&& fn) const
-		{
-			using TrueType = std::remove_cvref_t<typename func_traits<Fn>::template arg_at<0>>;
-			using IndexingType = typename Traits<TrueType>::IndexingType;
-
-			auto& fieldTypeCol = GetFieldTypeColumn<IndexingType>();
-
-			if (key.columnIndex >= fieldTypeCol.size())
-			{
-				return false;
-			}
-			auto& fieldRow = fieldTypeCol[key.columnIndex];
-
-			if (key.valueIndex >= fieldRow.size())
-			{
-				return false;
-			}
-			auto& fieldValue = fieldRow[key.valueIndex];
-
-			if constexpr (std::same_as<IndexingType, InlineStorage<32>>)
-			{
-				assert(key.fieldIndex < fieldTypes.size());
-
-				if (TypeInfo<TrueType>::hash32 != fieldTypes[key.fieldIndex] ||
-					!fieldValue)
-				{
-					return false;
-				}	
-
-				return std::invoke(fn, fieldValue.template Get<TrueType>());
-			}
-			else if constexpr (std::same_as<TrueType, bool>)
-			{
-				return std::invoke(fn, fieldValue.value);
-			}
-			else
-			{
-				return std::invoke(fn, fieldValue);
-			}
-		}
-
-		void Clear()
-		{
-			static constexpr auto clearRows = [](auto& col) {
-				for (auto& row : col)
-				{
-					row.clear();
-				}
-			};
-
-			std::apply([](auto&...cols) {
-				((clearRows(cols)), ...);
-			}, values);
-		}
-
-		void ReserveInstances(size_t count)
-		{
-			static constexpr auto reserveRows = [](auto& col, size_t n) {
-				for (auto& row : col)
-				{
-					row.reserve(n);
-				}
-			};
-
-			std::apply([count](auto&...cols) {
-				((reserveRows(cols, count)), ...);
-			}, values);
-		}
-
-		void Reset()
-		{
-			static constexpr auto resetCol = [](auto& col) {
-				std::remove_cvref_t<decltype(col)>{}.swap(col);
-			};
-
-			std::apply([](auto&...cols) {
-				((resetCol(cols)), ...);
-			}, values);
-		}
-
-		Values values;
-		Defaults defaults;
-	};
-
-	template <typename...Ts>
-	struct DispatchTablesImpl
-	{
-		template <typename T> requires NoCvRef<T>
-		static size_t InitStorageVector(PerSchemaStorage& perSchemaStorage)
-		{
-			using IndexingType = typename PerSchemaStorage::Traits<T>::IndexingType;
-
-			auto& typeCol = perSchemaStorage.GetFieldTypeColumn<IndexingType>();
-			typeCol.emplace_back();
-
-			return typeCol.size() - 1;
-		}
-
-		using InitStorageVectorSig = size_t(*)(PerSchemaStorage&);
-		static constexpr InitStorageVectorSig kInitStorageVectorTable[] = { &InitStorageVector<Ts>... };
-	};
-
-	using DispatchTables = DispatchTablesImpl<int64_t, bool, std::string, double, InlineStorage<32>>;
-	using Storage = std::vector<PerSchemaStorage>;
-
-	SchemaFieldAccessKey MakeFieldAccessKey(ComponentSchemaInstanceID instanceId, size_t fieldIndex) const
-	{
-		const auto schemaIndexPair = instanceMapping_.GetSchemaIndexPair(instanceId);
-		if (!schemaIndexPair)
-		{
-			return {};
-		}
-
-		const auto colIndex = 
-			schemaInfo_.GetFieldColumnIndex(schemaIndexPair.schemaId, fieldIndex);
-		if (colIndex == Null<size_t>())
-		{
-			return {};
-		}
-
-		return { 
-			.fieldIndex = static_cast<uint32_t>(fieldIndex),
-			.columnIndex = static_cast<uint32_t>(colIndex),
-			.valueIndex = static_cast<uint32_t>(schemaIndexPair.valueIndex)
-		};
-	}
-
-	ComponentSchemaID NewSchema(std::string_view schemaName)
-	{
-		const auto schemaId = schemaInfo_.AddSchema(schemaName);
-		const auto schemaIdx = static_cast<size_t>(schemaId);
-
-		assert(schemaIdx == storage_.size());
-		assert(schemaIdx == instanceMapping_.keyWithIndexToGetInstance.size());
-
-		storage_.emplace_back();
-		instanceMapping_.keyWithIndexToGetInstance.emplace_back();
 
 		return schemaId;
 	}
@@ -1503,173 +1106,125 @@ public:
 		const auto schemaIndex = static_cast<size_t>(schemaId);
 		if (schemaIndex >= schemaInfo_.SchemaCount())
 		{
-			return Null<size_t>();
-		}
-
-		const auto valTypeIndex = GetFieldValueTypeIndex(fieldType);
-		if (valTypeIndex >= std::tuple_size_v<PerSchemaStorage::Values>)
-		{
-			return Null<size_t>();
-		}
-
-		const auto colIndex = DispatchTables::kInitStorageVectorTable[valTypeIndex](
-			storage_[static_cast<size_t>(schemaId)]
-		);
-
-		const auto fieldIdx = schemaInfo_.AddField(schemaId, fieldName, fieldType,
-												   colIndex);
-		assert(fieldIdx != Null<size_t>());
-
-		return fieldIdx;
-	}
-
-	ComponentSchemaInstanceID NewSchemaInstance(ComponentSchemaID schemaId)
-	{
-		const auto instanceId = instanceMapping_.NewInstance(schemaId);
-		if (instanceId == Null<ComponentSchemaInstanceID>())
-		{
 			return Null<ComponentSchemaInstanceID>();
 		}
 
-		storage_[static_cast<size_t>(schemaId)].AddInstance(
-			instanceMapping_.GetSchemaIndexPair(instanceId).valueIndex);
+		assert(schemaIndex < perSchemaStorage_.size());
+		auto& storage = perSchemaStorage_[schemaIndex];
 
-		return instanceId;
+		const auto fieldIndex = storage.AddField(fieldType);
+		if (fieldIndex == Null<size_t>())
+		{
+			return Null<size_t>();
+		}
+
+		return schemaInfo_.AddField(schemaId, fieldName, fieldType, 
+								    static_cast<uint32_t>(fieldIndex));
 	}
 
 	template <typename T> requires NoCvRef<T>
 	T* GetValue(ComponentSchemaInstanceID instanceId, size_t fieldIndex)
 	{
-		const auto schemaId = instanceMapping_.GetSchemaID(instanceId);
-		if (schemaId >= schemaInfo_.SchemaCount())
+		const auto key = instances_.GetSlotKey(instanceId);
+		if (key == Null<uint32_t>())
 		{
 			return nullptr;
 		}
 
-		const auto key = MakeFieldAccessKey(instanceId, fieldIndex);
-		if (!key)
+		const auto [schemaId, valueSlot] = SlotKeyOps::unpack(key);
+		assert(static_cast<size_t>(schemaId) < perSchemaStorage_.size());
+
+		if (!CheckFieldTypeMatches<T>(schemaId, fieldIndex))
 		{
 			return nullptr;
 		}
 
-		const auto& fieldTypes = 
-			schemaInfo_.fieldTypes[static_cast<size_t>(schemaId)];
+		const auto fieldStorageRowIndex = 
+			schemaInfo_.GetFieldStorageRowIndex(schemaId, fieldIndex);
+		assert(fieldStorageRowIndex != Null<size_t>());
 
-		return storage_[schemaId].GetValue<T>(key, fieldTypes);
+		auto& storage = perSchemaStorage_[static_cast<size_t>(schemaId)];
+
+		return storage.template GetValue<T>(fieldStorageRowIndex,
+											static_cast<size_t>(valueSlot));
 	}
 
 	template <typename T> requires NoCvRef<T>
 	const T* GetValue(ComponentSchemaInstanceID instanceId, size_t fieldIndex) const
 	{
-		const auto schemaId = instanceMapping_.GetSchemaID(instanceId);
-		if (schemaId >= schemaInfo_.SchemaCount())
+		const auto key = instances_.GetSlotKey(instanceId);
+		if (key == Null<uint32_t>())
 		{
 			return nullptr;
 		}
 
-		const auto key = MakeFieldAccessKey(instanceId, fieldIndex);
-		if (!key)
+		const auto [schemaId, valueSlot] = SlotKeyOps::unpack(key);
+		assert(static_cast<size_t>(schemaId) < perSchemaStorage_.size());
+
+		if (!CheckFieldTypeMatches<T>(schemaId, fieldIndex))
 		{
 			return nullptr;
 		}
 
-		const auto& fieldTypes =
-			schemaInfo_.fieldTypes[static_cast<size_t>(schemaId)];
+		const auto fieldStorageRowIndex =
+			schemaInfo_.GetFieldStorageRowIndex(schemaId, fieldIndex);
+		assert(fieldStorageRowIndex != Null<size_t>());
 
-		return storage_[schemaId].GetValue<T>(key, fieldTypes);
+		auto& storage = perSchemaStorage_[static_cast<size_t>(schemaId)];
+
+		return storage.template GetValue<T>(fieldStorageRowIndex,
+			static_cast<size_t>(valueSlot));
 	}
 
 	template <typename T>
-	bool SetValue(ComponentSchemaInstanceID instanceId, size_t fieldIndex, T&& value)
+	bool SetValue(ComponentSchemaInstanceID instanceId, size_t fieldIndex, T&& val)
 	{
-		const auto schemaId = instanceMapping_.GetSchemaID(instanceId);
-		if (schemaId >= schemaInfo_.SchemaCount())
+		const auto key = instances_.GetSlotKey(instanceId);
+		if (key == Null<uint32_t>())
 		{
 			return nullptr;
 		}
 
-		const auto key = MakeFieldAccessKey(instanceId, fieldIndex);
-		if (!key)
+		const auto [schemaId, valueSlot] = SlotKeyOps::unpack(key);
+		assert(static_cast<size_t>(schemaId) < perSchemaStorage_.size());
+
+		if (!CheckFieldTypeMatches<T>(schemaId, fieldIndex))
 		{
 			return nullptr;
 		}
 
-		const auto& fieldTypes =
-			schemaInfo_.fieldTypes[static_cast<size_t>(schemaId)];
-		
-		return storage_[static_cast<size_t>(schemaId)].SetValue(
-			key, fieldTypes, std::forward<T>(value));
+		const auto fieldStorageRowIndex =
+			schemaInfo_.GetFieldStorageRowIndex(schemaId, fieldIndex);
+		assert(fieldStorageRowIndex != Null<size_t>());
+
+		auto& storage = perSchemaStorage_[static_cast<size_t>(schemaId)];
+
+		return storage.SetValue(fieldStorageRowIndex, 
+			static_cast<size_t>(valueSlot), std::forward<T>(val));
 	}
 
-	template <typename Fn>
-	bool ReadValue(ComponentSchemaInstanceID instanceId, size_t fieldIndex, Fn&& fn) const
-	{
-		const auto schemaId = instanceMapping_.GetSchemaID(instanceId);
-		if (schemaId >= schemaInfo_.SchemaCount())
-		{
-			return nullptr;
-		}
-
-		const auto key = MakeFieldAccessKey(instanceId, fieldIndex);
-		if (!key)
-		{
-			return nullptr;
-		}
-
-		const auto& fieldTypes =
-			schemaInfo_.fieldTypes[static_cast<size_t>(schemaId)];
-
-		return storage_[static_cast<size_t>(schemaId)].ReadValue(
-			key, fieldTypes, std::forward<Fn>(fn));
-	}
-
-	void Reset()
-	{
-		Storage{}.swap(storage_);
-		schemaInfo_.Reset();
-		instanceMapping_.Reset();
-	}
-
-	void ReserveSchemas(size_t count)
-	{
-		storage_.reserve(count);
-		schemaInfo_.ReserveSchemas(count);
-		instanceMapping_.keyWithIndexToGetInstance.reserve(count);
-	}
-
-	bool ReserveInstances(ComponentSchemaID schemaId, size_t count)
+	template <typename T> 
+	bool SetDefaultValue(ComponentSchemaID schemaId, size_t fieldIndex, T&& val)
 	{
 		const auto schemaIndex = static_cast<size_t>(schemaId);
-		if (schemaIndex >= storage_.size())
+		if (schemaIndex >= schemaInfo_.SchemaCount())
 		{
 			return false;
 		}
 
-		storage_[schemaIndex].ReserveInstances(count);
-		instanceMapping_.keyWithIndexToGetInstance[schemaIndex].reserve(count);
-		instanceMapping_.keyWithInstanceToGetIndex.reserve(
-			instanceMapping_.keyWithInstanceToGetIndex.size() + count);
+		if (!CheckFieldTypeMatches<T>(schemaId, fieldIndex))
+		{
+			return false;
+		}
 
-		return true;
-	}
+		const auto fieldStorageRowIndex =
+			schemaInfo_.GetFieldStorageRowIndex(schemaId, fieldIndex);
+		assert(fieldStorageRowIndex != Null<size_t>());
 
-	size_t SchemaCount() const
-	{
-		const auto sz = storage_.size();
-		assert(sz == schemaInfo_.SchemaCount());
-		assert(sz == instanceMapping_.keyWithIndexToGetInstance.size());
+		assert(schemaIndex < perSchemaStorage_.size());
+		auto& storage = perSchemaStorage_[schemaIndex];
 
-		return sz;
-	}
-
-	size_t GetFieldIndex(ComponentSchemaID schemaId, std::string_view fieldName) const
-	{
-		return schemaInfo_.GetFieldIndex(schemaId, fieldName);
-	}
-
-	size_t GetFieldCount(ComponentSchemaID schemaId)
-	{
-		return schemaInfo_.GetFieldCount(schemaId);
+		return storage.SetDefaultValue(fieldStorageRowIndex, std::forward<T>(val));
 	}
 
 	uint32_t GetFieldType(ComponentSchemaID schemaId, size_t fieldIndex) const
@@ -1677,33 +1232,47 @@ public:
 		return schemaInfo_.GetFieldType(schemaId, fieldIndex);
 	}
 
-	uint32_t GetFieldTypeForInstance(ComponentSchemaInstanceID instanceId, size_t fieldIndex) const
+	uint32_t GetFieldTypeForInstance(ComponentSchemaInstanceID instanceId, 
+									 size_t fieldIndex) const
 	{
-		const auto schemaId = GetSchemaIDForInstance(instanceId);
-		if (schemaId == Null<ComponentSchemaID>())
+		if (!instances_.ValidInstance(instanceId))
 		{
 			return kInvalidLuaTypeId;
 		}
 
-		return GetFieldType(schemaId, fieldIndex);
+		return schemaInfo_.GetFieldType(instances_.GetSchemaID(instanceId), fieldIndex);
 	}
 
-	ComponentSchemaID GetSchemaIDForInstance(ComponentSchemaInstanceID instanceId) const
+	void Clear()
 	{
-		const auto schemaIndexPair = instanceMapping_.GetSchemaIndexPair(instanceId);
-		if (!schemaIndexPair)
-		{
-			return Null<ComponentSchemaID>();
-		}
-		return schemaIndexPair.schemaId;
+		perSchemaStorage_.clear();
+		schemaInfo_.Clear();
+		instances_.Clear();
 	}
 
-	ComponentSchemaInstanceView MakeInstanceView(ComponentSchemaInstanceID instanceId);
+	void Reset()
+	{
+		std::vector<ComponentSchemaFieldValueStorage>{}.swap(perSchemaStorage_);
+		schemaInfo_.Reset();
+		instances_.Reset();
+	}
+
+	size_t GetFieldCount(ComponentSchemaID schemaId) const
+	{
+		return schemaInfo_.GetFieldCount(schemaId);
+	}
+
+	std::string_view GetFieldName(ComponentSchemaID schemaId, size_t fieldIndex) const
+	{
+		return schemaInfo_.GetFieldName(schemaId, fieldIndex);
+	}
+
+	ComponentSchemaInstanceView GetInstanceView(ComponentSchemaInstanceID instanceId);
 
 private:
-	Storage storage_;
+	std::vector<ComponentSchemaFieldValueStorage> perSchemaStorage_;
 	ComponentSchemaInfo schemaInfo_;
-	ComponentSchemaInstanceMapping instanceMapping_;
+	ComponentSchemaInstanceOrganizer instances_;
 };
 
 namespace detail {
@@ -1739,7 +1308,7 @@ template <typename T>
 concept SomeComponentSchemaGetValueType = NoCvRef<T> && (
 	std::same_as<T, int64_t> || std::same_as<T, bool> ||
 	std::same_as<T, std::string> || std::same_as<T, double> ||
-	std::is_class_v<T> || std::is_enum_v<T>
+	(std::is_class_v<T> && ! std::same_as<T, BoolProxy>) || std::is_enum_v<T>
 );
 
 template <typename Fn>
@@ -1772,23 +1341,23 @@ public:
 	ComponentSchemaInstanceView() = default;
 
 	template <detail::SomeComponentSchemaGetValueType T>
-	T* GetField(size_t fieldIndex) const
+	T* GetField(size_t fieldIndex)
 	{
-		return (storage_)
-			? storage_->GetValue<T>(instanceId_, fieldIndex)
+		return (manager_)
+			? manager_->GetValue<T>(instanceId_, fieldIndex)
 			: nullptr;
 	}
 
 	template <detail::SomeComponentSchemaGetValueType T>
 	const T* GetField(size_t fieldIndex) const
 	{
-		if (!storage_)
+		if (!manager_)
 		{
 			return nullptr;
 		}
 
-		const auto& cStorage = *storage_;
-		return cStorage.GetValue<T>(instanceId_, fieldIndex);
+		const auto& cManager = *manager_;
+		return manager_.GetValue<T>(instanceId_, fieldIndex);
 	}
 
 	template <detail::SomeComponentSchemaSetValueType T>
@@ -1799,67 +1368,52 @@ public:
 
 		if constexpr (std::same_as<TrueType, ConvertedType>)
 		{
-			return storage_ && storage_->SetValue(
+			return manager_ && manager_->SetValue(
 				instanceId_, fieldIndex, std::forward<T>(value));
 		}
 		else
 		{
-			return storage_ && storage_->SetValue(
-				instanceId_, fieldIndex, ConvertedType{std::forward<T>(value)});
+			return manager_ && manager_->SetValue(
+				instanceId_, fieldIndex, ConvertedType{ std::forward<T>(value) });
 		}
-	}
-
-	template <detail::SomeComponentSchemaReadValueFn Fn>
-	bool ReadField(size_t fieldIndex, Fn&& fn)
-	{
-		return storage_ && storage_->ReadValue(
-			instanceId_, fieldIndex, std::forward<Fn>(fn));
-	}
-
-	ComponentSchemaID GetSchemaID() const
-	{
-		return (storage_) 
-			? storage_->GetSchemaIDForInstance(instanceId_) 
-			: Null<ComponentSchemaID>();
 	}
 
 	uint32_t GetFieldType(size_t fieldIndex) const
 	{
-		return (storage_) 
-			? storage_->GetFieldTypeForInstance(instanceId_, fieldIndex) 
+		return (manager_)
+			? manager_->GetFieldTypeForInstance(instanceId_, fieldIndex)
 			: kInvalidLuaTypeId;
 	}
 
-	template <typename T> requires NoCvRef<T>
+	template <typename T> requires (NoCvRef<T> && !std::same_as<T, BoolProxy>)
 	bool FieldTypeIs(size_t fieldIndex) const
 	{
 		const auto fieldTypeId = GetFieldType(fieldIndex);
 
-		return fieldTypeId != kInvalidLuaTypeId && 
+		return fieldTypeId != kInvalidLuaTypeId &&
 			   TypeInfo<T>::hash32 == fieldTypeId;
 	}
 
 private:
-	friend class ComponentSchemaFieldValueStorage;
+	friend class ComponentSchemaManager;
 
 	ComponentSchemaInstanceView(ComponentSchemaInstanceID id, 
-								ComponentSchemaFieldValueStorage& store) :
-		instanceId_(id), storage_(&store) {}
+								 ComponentSchemaManager& manager) :
+		instanceId_(id), manager_(&manager) {}
 
 	ComponentSchemaInstanceID instanceId_ = Null<ComponentSchemaInstanceID>();
-	ComponentSchemaFieldValueStorage* storage_ = nullptr;
+	ComponentSchemaManager* manager_ = nullptr;
 };
 
-ComponentSchemaInstanceView 
-ComponentSchemaFieldValueStorage::MakeInstanceView(ComponentSchemaInstanceID instanceId)
+ComponentSchemaInstanceView
+ComponentSchemaManager::GetInstanceView(ComponentSchemaInstanceID instanceId)
 {
-	const auto schemaIndexPair = instanceMapping_.GetSchemaIndexPair(instanceId);
-	if (!schemaIndexPair)
+	if (!instances_.ValidInstance(instanceId))
 	{
 		return {};
 	}
 
-	return ComponentSchemaInstanceView(instanceId, *this);
+	return ComponentSchemaInstanceView{ instanceId, *this };
 }
 
 inline uint32_t GetNumberTypeId(std::string_view fieldDefaultVal)
@@ -1880,9 +1434,8 @@ inline uint32_t GetNumberTypeId(std::string_view fieldDefaultVal)
 		: TypeInfo<double>::hash32;
 }
 
-inline void SetNumberDefaultValue(std::string_view defaultValSv, ComponentSchemaID schemaId,
-						   size_t fieldIndex, ComponentSchemaInstanceID defaultInstId, 
-						   ComponentSchemaFieldValueStorage& storage, std::vector<Error>& errors)
+inline void SetNumberDefaultValue(std::string_view defaultValSv, ComponentSchemaID schemaId, 
+	size_t fieldIndex, ComponentSchemaManager& manager, std::vector<Error>& errors)
 {
 	if (defaultValSv.empty())
 	{
@@ -1892,7 +1445,7 @@ inline void SetNumberDefaultValue(std::string_view defaultValSv, ComponentSchema
 	const char* begin = defaultValSv.data();
 	const char* end = defaultValSv.data() + defaultValSv.size();
 
-	const auto fieldType = storage.GetFieldType(schemaId, fieldIndex);
+	const auto fieldType = manager.GetFieldType(schemaId, fieldIndex);
 	if (fieldType == TypeInfo<int64_t>::hash32)
 	{
 		int64_t intVal = 0;
@@ -1901,7 +1454,7 @@ inline void SetNumberDefaultValue(std::string_view defaultValSv, ComponentSchema
 		if (intEc == std::errc{} && intPtr == end)
 		{
 			[[maybe_unused]] const bool success = 
-				storage.SetValue(defaultInstId, fieldIndex, intVal);
+				manager.SetDefaultValue(schemaId, fieldIndex, intVal);
 			assert(success);
 		}
 		else
@@ -1919,7 +1472,7 @@ inline void SetNumberDefaultValue(std::string_view defaultValSv, ComponentSchema
 		if (doubleEc == std::errc{} && doublePtr == end)
 		{
 			[[maybe_unused]] const bool success =
-				storage.SetValue(defaultInstId, fieldIndex, doubleVal);
+				manager.SetDefaultValue(schemaId, fieldIndex, doubleVal);
 			assert(success);
 		}
 		else
@@ -1934,10 +1487,10 @@ inline void SetNumberDefaultValue(std::string_view defaultValSv, ComponentSchema
 }
 
 inline bool InitializeComponentSchemaFields(const std::vector<lua::ComponentSchemaParser::ParsedComponentField>& fields,
-									 ComponentSchemaID schemaId,
-									 ComponentSchemaFieldValueStorage& storage,
-									 const ParsedLuaUserTypeInfo& userTypes,
-									 std::vector<Error>& errors)
+											ComponentSchemaID schemaId,
+											ComponentSchemaManager& manager,
+											const ParsedLuaUserTypeInfo& userTypes,
+											std::vector<Error>& errors)
 {
 	for (const auto& field : fields)
 	{
@@ -1948,37 +1501,37 @@ inline bool InitializeComponentSchemaFields(const std::vector<lua::ComponentSche
 		}
 		if (field.type == "string")
 		{
-			storage.AddField(schemaId, field.name, TypeInfo<std::string>::hash32);
+			manager.AddField(schemaId, field.name, TypeInfo<std::string>::hash32);
 			continue;
 		}
 		if (field.type == "boolean")
 		{
-			storage.AddField(schemaId, field.name, TypeInfo<bool>::hash32);
+			manager.AddField(schemaId, field.name, TypeInfo<bool>::hash32);
 			continue;
 		}
 		if (field.type == "number")
 		{
-			storage.AddField(schemaId, field.name, GetNumberTypeId(field.defaultValue));
+			manager.AddField(schemaId, field.name, GetNumberTypeId(field.defaultValue));
 			continue;
 		}
 		if (const auto userDataIdx = userTypes.GetDataIndex(field.type))
 		{
-			storage.AddField(schemaId, field.name, userTypes.GetUserTypeId(userDataIdx));
+			manager.AddField(schemaId, field.name, userTypes.GetUserTypeId(userDataIdx));
 			continue;
 		}
 
-		storage.AddField(schemaId, field.name, kInvalidLuaTypeId);
+		manager.AddField(schemaId, field.name, kInvalidLuaTypeId);
 	}
 
 	return true;
 }
 
 inline bool SetDefaultComponentSchemaValues(const std::vector<lua::ComponentSchemaParser::ParsedComponentField>& fields,
-									 ComponentSchemaID schemaId, ComponentSchemaInstanceID defaultInstId,
-									 ComponentSchemaFieldValueStorage& storage,
-									 std::vector<Error>& errors)
+											ComponentSchemaID schemaId, 
+											ComponentSchemaManager& manager,
+											std::vector<Error>& errors)
 {
-	const auto fieldCount = storage.GetFieldCount(schemaId);
+	const auto fieldCount = manager.GetFieldCount(schemaId);
 
 	size_t counter = 0;
 	for (const auto& field : fields)
@@ -1998,18 +1551,17 @@ inline bool SetDefaultComponentSchemaValues(const std::vector<lua::ComponentSche
 
 		if (field.type == "string")
 		{
-			storage.SetValue(defaultInstId, i, std::string{field.defaultValue});
+			manager.SetDefaultValue(schemaId, i, std::string{field.defaultValue});
 			continue;
 		}
 		if (field.type == "boolean")
 		{
-			storage.SetValue(defaultInstId, i, (field.defaultValue == "true"));
+			manager.SetDefaultValue(schemaId, i, static_cast<bool>(field.defaultValue == "true"));
 			continue;
 		}
 		if (field.type == "number")
 		{
-			SetNumberDefaultValue(field.defaultValue, schemaId, i, 
-								  defaultInstId, storage, errors);
+			SetNumberDefaultValue(field.defaultValue, schemaId, i, manager, errors);
 			continue;
 		}
 	}
@@ -2019,24 +1571,21 @@ inline bool SetDefaultComponentSchemaValues(const std::vector<lua::ComponentSche
 
 inline void LoadParsedComponentSchemasToStorage(
 	std::vector<lua::ComponentSchemaParser::ParsedComponent>& parsed,
-	ComponentSchemaFieldValueStorage& storage,
+	ComponentSchemaManager& manager,
 	const ParsedLuaUserTypeInfo& userTypes,
 	std::vector<Error>& errors)
 {
 	for (auto&& component : parsed)
 	{
-		const auto schemaId = storage.NewSchema(component.name);
+		const auto schemaId = manager.NewSchema(component.name);
 		assert(schemaId != Null<ComponentSchemaID>());
 
-		InitializeComponentSchemaFields(component.fields, schemaId, storage,
+		InitializeComponentSchemaFields(component.fields, schemaId, manager,
 										userTypes, errors);
-
-		const auto defaultInstId = storage.NewSchemaInstance(schemaId);
-		assert(defaultInstId != Null<ComponentSchemaInstanceID>());
 
 		[[maybe_unused]] const bool success =
 			SetDefaultComponentSchemaValues(component.fields, schemaId, 
-											defaultInstId, storage, errors);
+											manager, errors);
 		assert(success);
 	}
 }
