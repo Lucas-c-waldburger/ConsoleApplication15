@@ -235,6 +235,13 @@
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">/bigobj %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">/bigobj %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="scripting\schema\ComponentSchemaFieldValueStorage.cpp" />
+    <ClCompile Include="scripting\schema\ComponentSchemaInfo.cpp" />
+    <ClCompile Include="scripting\schema\ComponentSchemaInstanceLuaObject.cpp" />
+    <ClCompile Include="scripting\schema\ComponentSchemaInstanceOrganizer.cpp" />
+    <ClCompile Include="scripting\schema\ComponentSchemaLoader.cpp" />
+    <ClCompile Include="scripting\schema\ComponentSchemaLuaBindings.cpp" />
+    <ClCompile Include="scripting\schema\ComponentSchemaManager.cpp" />
     <ClCompile Include="scripting\ScriptTable.cpp" />
     <ClCompile Include="scripting\ScriptTableManager.cpp" />
     <ClCompile Include="serial\AudioBankSerializer.cpp" />
@@ -299,6 +306,7 @@
     <ClCompile Include="test\catch\ecs\EntitySignalingTests.cpp" />
     <ClCompile Include="test\catch\ecs\UserComponentBridgeTests.cpp" />
     <ClCompile Include="test\catch\events\InputEventTests.cpp" />
+    <ClCompile Include="test\catch\scripting\ComponentSchemaManagerTests.cpp" />
     <ClCompile Include="test\catch\scripting\ParsedLuaUserTypeInfoTests.cpp" />
     <ClCompile Include="test\catch\scripting\ScriptTableTests.cpp" />
     <ClCompile Include="test\catch\serial\SerializationTests.cpp" />
@@ -496,11 +504,14 @@
     <ClInclude Include="components\EntityFlagsComponent.h" />
     <ClInclude Include="components\MarkedDestroyedComponent.h" />
     <ClInclude Include="components\NameComponent.h" />
+    <ClInclude Include="components\SchemaComponents.h" />
+    <ClInclude Include="user\SchemaComponentTypeList.h" />
     <ClInclude Include="components\ScriptComponent.h" />
     <ClInclude Include="components\SignalTokenStorageComponent.h" />
     <ClInclude Include="components\UserComponents.h" />
     <ClInclude Include="components\util\ComponentValidPreds.h" />
     <ClInclude Include="core\Anchor.h" />
+    <ClInclude Include="core\BitPackUtils.h" />
     <ClInclude Include="core\DirtyValue.h" />
     <ClInclude Include="core\EnumUtils.h" />
     <ClInclude Include="core\FixedString.h" />
@@ -940,6 +951,14 @@
     <ClInclude Include="scripting\register\TimerUserType.h" />
     <ClInclude Include="scripting\register\TransformUserType.h" />
     <ClInclude Include="scripting\register\UserTypeIncludes.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaCommon.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaFieldValueStorage.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaInfo.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaInstanceLuaObject.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaInstanceOrganizer.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaLoader.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaLuaBindings.h" />
+    <ClInclude Include="scripting\schema\ComponentSchemaManager.h" />
     <ClInclude Include="scripting\ScriptParser.h" />
     <ClInclude Include="scripting\ScriptTable.h" />
     <ClInclude Include="scripting\ScriptTableHandle.h" />
@@ -1373,8 +1392,10 @@
     <ClInclude Include="test\ui\WindowDocker.h" />
     <ClInclude Include="user\UserComponentDispatchTable.h" />
     <ClInclude Include="user\UserComponentBridge.h" />
+    <ClInclude Include="user\SchemaComponentBridge.h" />
     <ClInclude Include="user\UserComponentTypeId.h" />
     <ClInclude Include="user\UserComponentTypeList.h" />
+    <ClInclude Include="user\UserConfig.h" />
     <ClInclude Include="user\UserEventSignalList.h" />
     <ClInclude Include="user\UserEventTypeList.h" />
     <ClInclude Include="user\UserEventUtils.h" />

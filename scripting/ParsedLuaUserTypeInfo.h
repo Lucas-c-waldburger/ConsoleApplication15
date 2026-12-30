@@ -1,6 +1,7 @@
 #pragma once
 #include <sol/sol.hpp>
 #include "LuaNativeTypeIdUtils.h"
+#include "../core/Result.h"
 #include "../core/Dictionary.h"
 #include "../core/TypeInfo.h"
 #include "../core/TypeUtils.h"
@@ -356,7 +357,8 @@ struct add_lua_usertype_overloads<Class, sol::overload_set<Fns...>>
 			std::vector<uint32_t>& resultTypeIds)
 		{
 			fieldNames.emplace_back(fnName);
-			memberKinds.emplace_back(LuaUsertypeMemberKind::Overload);
+			memberKinds.emplace_back(LuaUsertypeMemberKind::Overload);
+
 			argTypeIds.emplace_back();
 			FillLuaUsertypeFieldArgumentTypeIds<Class, Fn>(argTypeIds.back());
 			resultTypeIds.emplace_back(GetLuaUsertypeFieldResultType<Fn>());
@@ -467,6 +469,16 @@ public:
 		{
 			return value;
 		}
+	};
+
+	struct EntryPacket
+	{
+		std::string userTypeName;
+		std::vector<std::string> fieldNames;
+		std::vector<LuaUsertypeMemberKind> fieldMemberKinds;
+		std::vector<uint32_t> fieldResultTypes;
+		std::vector<std::vector<uint32_t>> fieldArgumentTypes;
+		uint32_t userTypeId = kInvalidLuaTypeId;
 	};
 
 	ParsedLuaUserTypeInfo() = default;
@@ -642,6 +654,62 @@ public:
 			fieldNames, memberKinds, argTypeIds, resultTypeIds, args...);
 	}
 
+	Result<DataIndex> RegisterEntryPacket(EntryPacket&& packet)
+	{
+		std::string errMsg;
+		if (!ValidatePacket(packet, errMsg))
+		{
+			return MAKE_ERROR(errMsg);
+		}
+		
+		return RegisterEntryPacketImpl(std::move(packet));
+	}
+
+	void RegisterEntryPackets(std::vector<EntryPacket>&& packets, std::vector<Error>& errors)
+	{
+		std::string errMsg{};
+
+		for (size_t i = 0; i < packets.size(); ++i)
+		{
+			if (!ValidatePacket(packets[i], errMsg))
+			{
+				errors.emplace_back(MAKE_ERROR(std::move(errMsg)));
+				errMsg.clear();
+
+				continue;
+			}
+
+			for (size_t j = i + 1; j < packets.size(); ++j)
+			{
+				if (packets[i].userTypeName == packets[j].userTypeName)
+				{
+					errMsg = std::format("Duplicate user type name '{}'", packets[i].userTypeName);
+					break;
+				}
+				if (packets[i].userTypeId == packets[j].userTypeId)
+				{
+					errMsg = std::format("Duplicate type ID for user type name '{}'", packets[i].userTypeName);
+					break;
+				}
+			}
+
+			if (!errMsg.empty())
+			{
+				errors.emplace_back(MAKE_ERROR(std::move(errMsg)));
+				errMsg.clear();
+
+				continue;
+			}
+
+			RegisterEntryPacketImpl(std::move(packets[i]));
+		}
+
+		if (!IsCommitted())
+		{
+			Commit();
+		}
+	}
+
 	bool IsCommitted() const { return committed_; }
 
 private:
@@ -657,6 +725,61 @@ private:
 		userTypeFieldResultTypeIds_.emplace_back();
 
 		return idx;
+	}
+
+	bool ValidatePacket(const EntryPacket& packet, std::string& errMsgOut) const
+	{
+		auto err = [&errMsgOut](std::string_view msg) {
+			errMsgOut = msg;
+			return false;
+		};
+
+		if (packet.userTypeName.empty())
+		{
+			return err("User type name was empty");
+		}
+		if (packet.userTypeId == kInvalidLuaTypeId)
+		{
+			return err(std::format("Type ID for user type '{}' was invalid", packet.userTypeName));
+		}
+		if (packet.fieldNames.size() != packet.fieldMemberKinds.size() ||
+			packet.fieldNames.size() != packet.fieldArgumentTypes.size() ||
+			packet.fieldNames.size() != packet.fieldResultTypes.size())
+		{
+			return err(std::format("Inconsistent field data count for user type '{}'", packet.userTypeName));
+		}
+		if (userTypeNameToDataIndex_.contains(packet.userTypeName))
+		{
+			return err(std::format("User type name '{}' already registered", packet.userTypeName));
+		}
+		if (userTypeIdToDataIndex_.contains(packet.userTypeId))
+		{
+			return err(std::format("Type ID for user type name '{}' already registered", packet.userTypeName));
+		}
+
+		return true;
+		/*return !packet.userTypeName.empty() &&
+			    packet.userTypeId != kInvalidLuaTypeId &&
+			    packet.fieldNames.size() == packet.fieldMemberKinds.size() &&
+			    packet.fieldNames.size() == packet.fieldArgumentTypes.size() &&
+			    packet.fieldNames.size() == packet.fieldResultTypes.size() &&
+			   !userTypeNameToDataIndex_.contains(packet.userTypeName) &&
+			   !userTypeIdToDataIndex_.contains(packet.userTypeId);*/
+	}
+
+	DataIndex RegisterEntryPacketImpl(EntryPacket&& packet)
+	{
+		committed_ = false;
+
+		const size_t idx = AddEntry();
+		userTypeNames_[idx] = std::move(packet.userTypeName);
+		userTypeIds_[idx] = packet.userTypeId;
+		userTypeFieldNames_[idx] = std::move(packet.fieldNames);
+		userTypeFieldMemberKinds_[idx] = std::move(packet.fieldMemberKinds);
+		userTypeFieldArgumentTypeIds_[idx] = std::move(packet.fieldArgumentTypes);
+		userTypeFieldResultTypeIds_[idx] = std::move(packet.fieldResultTypes);
+
+		return DataIndex{ idx };
 	}
 
 	std::vector<std::string> userTypeNames_;

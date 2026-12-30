@@ -1,0 +1,4 @@
+#pragma once
+
+#define USER_COMPONENT_COUNT 10
+#define SCHEMA_COMPONENT_COUNT 10

@@ -20,6 +20,8 @@ private:
     Ops ops{};
 
 public:
+	static constexpr size_t Size = StorageSize;
+
     InlineStorage() = default;
     ~InlineStorage() { Reset(); }
 
